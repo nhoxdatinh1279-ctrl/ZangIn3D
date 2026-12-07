@@ -31,10 +31,24 @@ export function pricePerGramByMaterial(spools: Spool[]): Map<string, number> {
   return result
 }
 
-// pricePerGram: giá nhựa trung bình trên mỗi gram của loại nhựa sản phẩm dùng.
-export function calcBreakdown(p: Product, pricePerGram: number): CostBreakdown {
-  const material = p.grams * pricePerGram
-  const electricity = COST_SETTINGS.printerKw * p.print_hours * COST_SETTINGS.electricityVndPerKwh
+// Tên các loại nhựa của sản phẩm, ví dụ "PETG + PLA".
+export const materialsLabel = (p: Product): string => p.parts.map((x) => x.material).join(' + ') || '—'
+
+// Tổng gram nhựa của sản phẩm.
+export const totalGrams = (p: Product): number => p.parts.reduce((sum, x) => sum + x.grams, 0)
+
+// Tính giá vốn và giá bán. Trả về null nếu thiếu giá nhựa của một loại trong kho.
+export function calcBreakdown(p: Product, pricePerGram: Map<string, number>): CostBreakdown | null {
+  let material = 0
+  let electricity = 0
+
+  for (const part of p.parts) {
+    const perGram = pricePerGram.get(part.material)
+    if (perGram === undefined) return null
+    material += part.grams * perGram
+    electricity += COST_SETTINGS.printerKw * part.print_hours * COST_SETTINGS.electricityVndPerKwh
+  }
+
   const labor = (p.labor_minutes / 60) * COST_SETTINGS.laborVndPerHour
   const packaging = p.packaging_cost
 

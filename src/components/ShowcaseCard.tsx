@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { materialsLabel } from '../lib/pricing'
 import type { Product } from '../types/product'
 
 type Props = {
@@ -35,7 +36,7 @@ export default function ShowcaseCard({ product, priceText, index, onOpen }: Prop
             <div className="flex h-full items-center justify-center text-sm text-slate-400">Chưa có ảnh</div>
           )}
           <span className="absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-ink">
-            {product.material}
+            {materialsLabel(product)}
           </span>
         </div>
 

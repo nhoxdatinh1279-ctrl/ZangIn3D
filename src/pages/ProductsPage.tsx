@@ -1,26 +1,22 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useConfirm } from '../components/ConfirmDialog'
-import { PRODUCT_CATEGORIES } from '../config/categories'
 import RecordForm from '../components/RecordForm'
 import type { FieldDef } from '../components/RecordForm'
+import { PRODUCT_CATEGORIES } from '../config/categories'
 import { useCollection } from '../hooks/useCollection'
-import { productRepo } from '../lib/productRepo'
 import { spoolRepo } from '../lib/filamentRepo'
-import { calcBreakdown, pricePerGramByMaterial } from '../lib/pricing'
+import { productRepo } from '../lib/productRepo'
+import { calcBreakdown, materialsLabel, pricePerGramByMaterial, totalGrams } from '../lib/pricing'
 import { supabaseConfigured } from '../lib/supabase'
 import type { Product } from '../types/product'
 
 const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')}đ`
 
-const MATERIAL_OPTIONS = ['PLA', 'PETG', 'ABS', 'TPU', 'ASA'].map((m) => ({ value: m, label: m }))
-
 const fields: FieldDef<Product>[] = [
   { key: 'name', label: 'Tên sản phẩm', type: 'text', required: true },
   { key: 'category', label: 'Danh mục', type: 'select', required: true, options: PRODUCT_CATEGORIES },
-  { key: 'material', label: 'Loại nhựa', type: 'select', required: true, options: MATERIAL_OPTIONS },
-  { key: 'grams', label: 'Nhựa (g)', type: 'number', required: true, min: 0 },
-  { key: 'print_hours', label: 'Thời gian in (giờ)', type: 'number', required: true, min: 0, step: 0.1 },
+  { key: 'parts', label: 'Loại nhựa, số gram và giờ in (mỗi loại một dòng)', type: 'parts', required: true, full: true },
   { key: 'labor_minutes', label: 'Nhân công (phút)', type: 'number', min: 0 },
   { key: 'packaging_cost', label: 'Bao bì (đ)', type: 'number', min: 0 },
   { key: 'waste_pct', label: 'Hao hụt (%)', type: 'number', min: 0 },
@@ -35,9 +31,7 @@ const fields: FieldDef<Product>[] = [
 const emptyInput: Omit<Product, 'id'> = {
   name: '',
   category: 'mo-hinh',
-  material: 'PLA',
-  grams: 0,
-  print_hours: 0,
+  parts: [{ material: 'PLA', grams: 0, print_hours: 0 }],
   labor_minutes: 0,
   packaging_cost: 0,
   waste_pct: 0,
@@ -47,6 +41,15 @@ const emptyInput: Omit<Product, 'id'> = {
   description: '',
   photos: [],
   renders_3d: [],
+}
+
+const validateProduct = (input: Omit<Product, 'id'>): string | null => {
+  if (input.parts.length === 0) return 'Thêm ít nhất một loại nhựa.'
+  if (input.parts.some((p) => p.grams <= 0 || p.print_hours <= 0)) {
+    return 'Mỗi loại nhựa cần số gram và giờ in lớn hơn 0.'
+  }
+  if (input.photos.length === 0) return 'Thêm ít nhất một ảnh thực tế.'
+  return null
 }
 
 type FormState = { mode: 'closed' } | { mode: 'new' } | { mode: 'edit'; row: Product }
@@ -131,7 +134,7 @@ export default function ProductsPage() {
           initial={form.mode === 'edit' ? form.row : emptyInput}
           saving={saving}
           error={formError}
-          validate={(input) => (input.photos.length === 0 ? 'Thêm ít nhất một ảnh thực tế.' : null)}
+          validate={validateProduct}
           onSave={save}
           onCancel={closeForm}
         />
@@ -154,7 +157,7 @@ export default function ProductsPage() {
                 <th className="px-3 py-2">Ảnh</th>
                 <th className="px-3 py-2">Sản phẩm</th>
                 <th className="px-3 py-2">Nhựa</th>
-                <th className="px-3 py-2 text-right">Nhựa (g)</th>
+                <th className="px-3 py-2 text-right">Tổng (g)</th>
                 <th className="px-3 py-2 text-right">Tiền nhựa</th>
                 <th className="px-3 py-2 text-right">Điện</th>
                 <th className="px-3 py-2 text-right">Công</th>
@@ -168,9 +171,7 @@ export default function ProductsPage() {
             </thead>
             <tbody>
               {products.rows.map((p) => {
-                const perGram = pricePerGram.get(p.material)
-                const missingMaterial = perGram === undefined
-                const b = calcBreakdown(p, perGram ?? 0)
+                const b = calcBreakdown(p, pricePerGram)
                 return (
                   <tr key={p.id} className="border-t border-slate-100">
                     <td className="px-3 py-2">
@@ -189,20 +190,18 @@ export default function ProductsPage() {
                         {p.name}
                       </Link>
                     </td>
-                    <td className="px-3 py-2">{p.material}</td>
-                    <td className="px-3 py-2 text-right">{p.grams}</td>
-                    <td className="px-3 py-2 text-right">{missingMaterial ? '—' : formatVnd(b.material)}</td>
-                    <td className="px-3 py-2 text-right">{formatVnd(b.electricity)}</td>
-                    <td className="px-3 py-2 text-right">{formatVnd(b.labor)}</td>
-                    <td className="px-3 py-2 text-right">{formatVnd(b.packaging)}</td>
-                    <td className="px-3 py-2 text-right">{formatVnd(b.waste)}</td>
-                    <td className="px-3 py-2 text-right">{formatVnd(b.cost)}</td>
+                    <td className="px-3 py-2">{materialsLabel(p)}</td>
+                    <td className="px-3 py-2 text-right">{totalGrams(p)}</td>
+                    <td className="px-3 py-2 text-right">{b ? formatVnd(b.material) : '—'}</td>
+                    <td className="px-3 py-2 text-right">{b ? formatVnd(b.electricity) : '—'}</td>
+                    <td className="px-3 py-2 text-right">{b ? formatVnd(b.labor) : '—'}</td>
+                    <td className="px-3 py-2 text-right">{b ? formatVnd(b.packaging) : '—'}</td>
+                    <td className="px-3 py-2 text-right">{b ? formatVnd(b.waste) : '—'}</td>
+                    <td className="px-3 py-2 text-right">{b ? formatVnd(b.cost) : '—'}</td>
                     <td className="px-3 py-2 text-right font-semibold text-brand-blue">
-                      {missingMaterial ? 'Thiếu giá nhựa' : formatVnd(b.price)}
+                      {b ? formatVnd(b.price) : 'Thiếu giá nhựa'}
                     </td>
-                    <td className="px-3 py-2 text-right text-emerald-700">
-                      {missingMaterial ? '—' : formatVnd(b.profit)}
-                    </td>
+                    <td className="px-3 py-2 text-right text-emerald-700">{b ? formatVnd(b.profit) : '—'}</td>
                     <td className="space-x-2 px-3 py-2 text-right whitespace-nowrap">
                       <button
                         type="button"
@@ -228,7 +227,7 @@ export default function ProductsPage() {
       )}
 
       <p className="text-xs text-slate-500">
-        Giá bán = giá vốn × (1 + % lợi nhuận), làm tròn lên 1.000đ. Giá nhựa lấy trung bình từ kho filament.
+        Giá bán = giá vốn × (1 + % lợi nhuận), làm tròn lên 1.000đ. Mỗi loại nhựa tính theo giá trung bình trong kho filament.
       </p>
     </section>
   )

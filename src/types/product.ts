@@ -1,3 +1,10 @@
+// Một loại nhựa trong sản phẩm, ví dụ thân hộp bằng PETG và nắp bằng PLA.
+export type ProductPart = {
+  material: string        // loại nhựa, khớp với cột material của kho filament
+  grams: number           // số gram của loại nhựa này
+  print_hours: number     // số giờ in cho phần dùng loại nhựa này
+}
+
 export type Product = {
   id: string
   name: string
@@ -7,9 +14,7 @@ export type Product = {
   renders_3d: string[]    // ảnh mô hình 3D (render), có thể nhiều ảnh
   model_file_url?: string // link tải file 3D
   category: string        // danh mục: mo-hinh, moc-khoa, do-gia-dung (xem config/categories.ts)
-  material: string        // loại nhựa, khớp với cột material của kho filament
-  grams: number           // số gram nhựa cho một sản phẩm
-  print_hours: number     // thời gian in một sản phẩm (giờ)
+  parts: ProductPart[]    // các loại nhựa dùng để in sản phẩm
   labor_minutes: number   // nhân công (phút) cho một sản phẩm
   packaging_cost: number  // bao bì, đồng
   waste_pct: number       // hao hụt (%)

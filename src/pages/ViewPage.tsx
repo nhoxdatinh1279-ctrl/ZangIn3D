@@ -35,8 +35,8 @@ export default function ViewPage() {
   const visible = filter === 'all' ? products : products.filter((p) => p.category === filter)
 
   const priceOf = (p: Product) => {
-    const perGram = pricePerGram.get(p.material)
-    return perGram === undefined ? 'Liên hệ' : formatVnd(calcBreakdown(p, perGram).price)
+    const b = calcBreakdown(p, pricePerGram)
+    return b ? formatVnd(b.price) : 'Liên hệ'
   }
 
   const filterOptions = [{ value: 'all', label: 'Tất cả' }, ...PRODUCT_CATEGORIES]

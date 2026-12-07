@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
+import { materialsLabel } from '../lib/pricing'
 import type { Product } from '../types/product'
 import Gallery from './Gallery'
 
@@ -54,7 +55,7 @@ export default function ProductSpotlight({ product, priceText, onClose }: Props)
         <div className="flex flex-col gap-5 p-6 md:p-10">
           <span className="inline-flex w-fit items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-600">
             <span className="h-2.5 w-2.5 rounded-full bg-brand-pink" aria-hidden="true" />
-            {product.material}
+            {materialsLabel(product)}
           </span>
 
           <h2 className="font-display text-3xl leading-tight text-ink md:text-4xl">{product.name}</h2>

@@ -6,7 +6,7 @@ import Lightbox from '../components/Lightbox'
 import SegmentedControl from '../components/SegmentedControl'
 import { loadSpools } from '../lib/filamentRepo'
 import { productRepo } from '../lib/productRepo'
-import { calcBreakdown, pricePerGramByMaterial } from '../lib/pricing'
+import { calcBreakdown, materialsLabel, pricePerGramByMaterial, totalGrams } from '../lib/pricing'
 import type { Spool } from '../types/filament'
 import type { Product } from '../types/product'
 
@@ -46,9 +46,9 @@ export default function ProductDetailPage() {
   const priceText = useMemo(() => {
     if (!product) return ''
     if (loading) return '…'
-    const perGram = pricePerGramByMaterial(spools).get(product.material)
-    if (perGram === undefined) return 'Liên hệ để báo giá'
-    return formatVnd(calcBreakdown(product, perGram).price)
+    const b = calcBreakdown(product, pricePerGramByMaterial(spools))
+    if (!b) return 'Liên hệ để báo giá'
+    return formatVnd(b.price)
   }, [product, spools, loading])
 
   if (!product && loading) {
@@ -102,9 +102,9 @@ export default function ProductDetailPage() {
           <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
             <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 ring-1 ring-slate-200">
               <span className="h-2.5 w-2.5 rounded-full bg-brand-pink" aria-hidden="true" />
-              {product.material}
+              {materialsLabel(product)}
             </span>
-            <span className="rounded-full bg-white px-3 py-1 ring-1 ring-slate-200">{product.grams} g</span>
+            <span className="rounded-full bg-white px-3 py-1 ring-1 ring-slate-200">{totalGrams(product)} g</span>
           </div>
 
           <h1 className="font-display text-4xl leading-tight text-ink md:text-5xl">{product.name}</h1>
@@ -127,8 +127,8 @@ export default function ProductDetailPage() {
           Chi tiết sản phẩm
         </h2>
         <dl className="mt-6 divide-y divide-slate-200 border-y border-slate-200">
-          <SpecRow label="Chất liệu" value={product.material} />
-          <SpecRow label="Khối lượng" value={`${product.grams} g`} />
+          <SpecRow label="Chất liệu" value={materialsLabel(product)} />
+          <SpecRow label="Khối lượng" value={`${totalGrams(product)} g`} />
           {product.dimensions && <SpecRow label="Kích thước" value={product.dimensions} />}
           {product.model_file_url && (
             <SpecRow
