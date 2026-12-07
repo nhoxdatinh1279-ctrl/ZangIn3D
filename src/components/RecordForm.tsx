@@ -5,7 +5,7 @@ import ImageUploadField from './ImageUploadField'
 import PartsField, { parseParts } from './PartsField'
 import ItemsField from './ItemsField'
 
-export type FieldType = 'text' | 'number' | 'date' | 'select' | 'textarea' | 'lines' | 'images' | 'parts' | 'items'
+export type FieldType = 'text' | 'number' | 'date' | 'select' | 'textarea' | 'lines' | 'images' | 'parts' | 'items' | 'bool'
 
 export type FieldDef<T> = {
   key: keyof T & string
@@ -40,6 +40,7 @@ function fromValues<T>(fields: FieldDef<T>[], values: Values): Omit<T, 'id'> {
   for (const f of fields) {
     const raw = (values[f.key] ?? '').trim()
     if (f.type === 'number') out[f.key] = raw === '' ? 0 : Number(raw)
+    else if (f.type === 'bool') out[f.key] = raw === 'true'
     else if (f.type === 'parts' || f.type === 'items') out[f.key] = parseParts(raw)
     else if (f.type === 'lines' || f.type === 'images') out[f.key] = raw.split('\n').map((s) => s.trim()).filter(Boolean)
     else out[f.key] = raw
@@ -134,6 +135,21 @@ export default function RecordForm<T extends { id: string }>({
             </option>
           ))}
         </select>
+      )
+    }
+
+    if (f.type === 'bool') {
+      return (
+        <label className="flex items-center gap-2 pt-1 text-sm text-slate-700">
+          <input
+            id={id}
+            type="checkbox"
+            checked={value === 'true'}
+            onChange={(e) => setValues((prev) => ({ ...prev, [f.key]: String(e.target.checked) }))}
+            className="h-4 w-4 accent-brand-blue"
+          />
+          Bật
+        </label>
       )
     }
 

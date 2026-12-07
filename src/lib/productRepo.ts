@@ -18,7 +18,7 @@ function normalize(row: LegacyProduct): Product {
     : row.material
       ? [{ material: row.material, grams: Number(row.grams ?? 0), print_hours: Number(row.print_hours ?? 0) }]
       : []
-  return { ...(row as Product), parts }
+  return { ...(row as Product), parts, featured: Boolean(row.featured) }
 }
 
 export const productRepo: Repo<Product> = {

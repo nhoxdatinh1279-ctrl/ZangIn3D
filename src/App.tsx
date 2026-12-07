@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { supabaseConfigured } from './lib/supabase'
 import Footer from './components/Footer'
+import CategoriesPage from './pages/CategoriesPage'
 import CustomersPage from './pages/CustomersPage'
 import DashboardPage from './pages/DashboardPage'
 import FilamentPage from './pages/FilamentPage'
@@ -20,6 +21,7 @@ const navItems = [
   { to: '/kho', label: 'Kho filament' },
   { to: '/may-in', label: 'Máy in' },
   { to: '/san-pham', label: 'Sản phẩm & giá' },
+  { to: '/danh-muc', label: 'Danh mục' },
   { to: '/thu-chi', label: 'Thu chi' },
   { to: '/khach-hang', label: 'Khách hàng' },
   { to: '/catalog', label: 'Catalog' },
@@ -49,6 +51,7 @@ export default function App() {
           <Route path="/kho" element={<FilamentPage />} />
           <Route path="/may-in" element={<PrintersPage />} />
           <Route path="/san-pham" element={<ProductsPage />} />
+          <Route path="/danh-muc" element={<CategoriesPage />} />
           <Route path="/san-pham/:id" element={<ProductDetailPage />} />
           <Route path="/thu-chi" element={<TransactionsPage />} />
           <Route path="/khach-hang" element={<CustomersPage />} />

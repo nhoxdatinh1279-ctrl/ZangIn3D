@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { useConfirm } from '../components/ConfirmDialog'
 import RecordForm from '../components/RecordForm'
 import type { FieldDef } from '../components/RecordForm'
-import { PRODUCT_CATEGORIES } from '../config/categories'
+import { categoryRepo } from '../lib/categoryRepo'
+import { MAX_FEATURED } from '../config/showcase'
 import { useCollection } from '../hooks/useCollection'
 import { spoolRepo } from '../lib/filamentRepo'
 import { productRepo } from '../lib/productRepo'
@@ -14,9 +15,10 @@ import type { Product } from '../types/product'
 
 const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')}đ`
 
-const fields: FieldDef<Product>[] = [
+const buildFields = (categoryOptions: { value: string; label: string }[]): FieldDef<Product>[] => [
   { key: 'name', label: 'Tên sản phẩm', type: 'text', required: true },
-  { key: 'category', label: 'Danh mục', type: 'select', required: true, options: PRODUCT_CATEGORIES },
+  { key: 'category', label: 'Danh mục', type: 'select', required: true, options: categoryOptions },
+  { key: 'featured', label: `Ghim ở tab Tất cả (tối đa ${MAX_FEATURED} sản phẩm)`, type: 'bool', full: true },
   { key: 'parts', label: 'Loại nhựa, số gram và giờ in (mỗi loại một dòng)', type: 'parts', required: true, full: true },
   { key: 'labor_minutes', label: 'Nhân công (phút)', type: 'number', min: 0 },
   { key: 'packaging_cost', label: 'Bao bì (đ)', type: 'number', min: 0 },
@@ -32,6 +34,7 @@ const fields: FieldDef<Product>[] = [
 const emptyInput: Omit<Product, 'id'> = {
   name: '',
   category: 'mo-hinh',
+  featured: false,
   parts: [{ material: 'PLA', grams: 0, print_hours: 0 }],
   labor_minutes: 0,
   packaging_cost: 0,
@@ -58,7 +61,25 @@ type FormState = { mode: 'closed' } | { mode: 'new' } | { mode: 'edit'; row: Pro
 export default function ProductsPage() {
   const products = useCollection(productRepo)
   const spools = useCollection(spoolRepo)
+  const categories = useCollection(categoryRepo)
+  const fields = useMemo(
+    () =>
+      buildFields(
+        categories.rows.map((c) => ({ value: c.value, label: c.label })),
+      ),
+    [categories.rows],
+  )
   const confirm = useConfirm()
+
+  // Giới hạn số sản phẩm được ghim. Không tính sản phẩm đang sửa.
+  const featuredLimit = (input: Omit<Product, 'id'>): string | null => {
+    if (!input.featured) return null
+    const editingId = form.mode === 'edit' ? form.row.id : ''
+    const others = products.rows.filter((p) => p.featured && p.id !== editingId).length
+    return others >= MAX_FEATURED
+      ? `Chỉ ghim tối đa ${MAX_FEATURED} sản phẩm. Bỏ ghim một sản phẩm khác trước.`
+      : null
+  }
 
   const [form, setForm] = useState<FormState>({ mode: 'closed' })
   const [saving, setSaving] = useState(false)
@@ -136,7 +157,7 @@ export default function ProductsPage() {
           initial={form.mode === 'edit' ? form.row : emptyInput}
           saving={saving}
           error={formError}
-          validate={validateProduct}
+          validate={(input) => validateProduct(input) ?? featuredLimit(input)}
           onSave={save}
           onCancel={closeForm}
         />

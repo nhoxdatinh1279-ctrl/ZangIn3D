@@ -14,6 +14,7 @@ export type Product = {
   renders_3d: string[]    // ảnh mô hình 3D (render), có thể nhiều ảnh
   model_file_url?: string // link tải file 3D
   category: string        // danh mục: mo-hinh, moc-khoa, do-gia-dung (xem config/categories.ts)
+  featured: boolean       // ghim: hiện ở tab Tất cả trang View (tối đa 8 sản phẩm)
   parts: ProductPart[]    // các loại nhựa dùng để in sản phẩm
   labor_minutes: number   // nhân công (phút) cho một sản phẩm
   packaging_cost: number  // bao bì, đồng

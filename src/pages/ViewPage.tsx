@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import ProductSpotlight from '../components/ProductSpotlight'
 import SegmentedControl from '../components/SegmentedControl'
 import ShowcaseCard from '../components/ShowcaseCard'
-import { PRODUCT_CATEGORIES } from '../config/categories'
+import { useCollection } from '../hooks/useCollection'
+import { categoryRepo } from '../lib/categoryRepo'
+import { MAX_FEATURED } from '../config/showcase'
 import { loadSpools } from '../lib/filamentRepo'
 import { productRepo } from '../lib/productRepo'
 import { calcBreakdown, pricePerGramByMaterial } from '../lib/pricing'
@@ -19,6 +21,7 @@ export default function ViewPage() {
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<string>('all')
   const [selected, setSelected] = useState<Product | null>(null)
+  const categories = useCollection(categoryRepo)
 
   useEffect(() => {
     Promise.all([productRepo.list(), loadSpools().catch(() => [] as Spool[])])
@@ -32,14 +35,21 @@ export default function ViewPage() {
 
   const pricePerGram = useMemo(() => pricePerGramByMaterial(spools), [spools])
 
-  const visible = filter === 'all' ? products : products.filter((p) => p.category === filter)
+  // Tab Tất cả chỉ hiện các sản phẩm được ghim. Danh mục hiện toàn bộ sản phẩm thuộc danh mục đó.
+  const visible =
+    filter === 'all'
+      ? products.filter((p) => p.featured).slice(0, MAX_FEATURED)
+      : products.filter((p) => p.category === filter)
 
   const priceOf = (p: Product) => {
     const b = calcBreakdown(p, pricePerGram)
     return b ? formatVnd(b.price) : 'Liên hệ'
   }
 
-  const filterOptions = [{ value: 'all', label: 'Tất cả' }, ...PRODUCT_CATEGORIES]
+  const filterOptions = [
+    { value: 'all', label: 'Tất cả' },
+    ...categories.rows.map((c) => ({ value: c.value, label: c.label })),
+  ]
 
   return (
     <section className="space-y-10">
@@ -62,7 +72,11 @@ export default function ViewPage() {
       {loading && <p className="text-sm text-slate-500">Đang tải...</p>}
 
       {!loading && !error && visible.length === 0 && (
-        <p className="py-16 text-center text-slate-500">Chưa có sản phẩm nào trong danh mục này.</p>
+        <p className="py-16 text-center text-slate-500">
+          {filter === 'all'
+            ? 'Chưa có sản phẩm được ghim. Chọn một danh mục để xem các sản phẩm khác.'
+            : 'Chưa có sản phẩm nào trong danh mục này.'}
+        </p>
       )}
 
       {visible.length > 0 && (
