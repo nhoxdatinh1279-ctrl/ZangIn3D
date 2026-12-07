@@ -28,8 +28,8 @@ const fields: FieldDef<Product>[] = [
   { key: 'dimensions', label: 'Kích thước hiển thị', type: 'text', placeholder: 'Ví dụ: khoảng 4 × 3 cm' },
   { key: 'model_file_url', label: 'Link file 3D', type: 'text', placeholder: 'https://...' },
   { key: 'description', label: 'Giới thiệu (cho khách xem)', type: 'textarea', full: true },
-  { key: 'photos', label: 'Ảnh thực tế (mỗi dòng một đường dẫn)', type: 'lines', full: true },
-  { key: 'renders_3d', label: 'Ảnh 3D (mỗi dòng một đường dẫn)', type: 'lines', full: true },
+  { key: 'photos', label: 'Ảnh thực tế (chọn nhiều ảnh)', type: 'images', full: true },
+  { key: 'renders_3d', label: 'Ảnh 3D (chọn nhiều ảnh)', type: 'images', full: true },
 ]
 
 const emptyInput: Omit<Product, 'id'> = {

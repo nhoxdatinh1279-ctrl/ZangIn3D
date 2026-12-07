@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import { useConfirm } from './ConfirmDialog'
+import ImageUploadField from './ImageUploadField'
 
-export type FieldType = 'text' | 'number' | 'date' | 'select' | 'textarea' | 'lines'
+export type FieldType = 'text' | 'number' | 'date' | 'select' | 'textarea' | 'lines' | 'images'
 
 export type FieldDef<T> = {
   key: keyof T & string
@@ -36,7 +37,7 @@ function fromValues<T>(fields: FieldDef<T>[], values: Values): Omit<T, 'id'> {
   for (const f of fields) {
     const raw = (values[f.key] ?? '').trim()
     if (f.type === 'number') out[f.key] = raw === '' ? 0 : Number(raw)
-    else if (f.type === 'lines') out[f.key] = raw.split('\n').map((s) => s.trim()).filter(Boolean)
+    else if (f.type === 'lines' || f.type === 'images') out[f.key] = raw.split('\n').map((s) => s.trim()).filter(Boolean)
     else out[f.key] = raw
   }
   return out as Omit<T, 'id'>
@@ -129,6 +130,16 @@ export default function RecordForm<T extends { id: string }>({
             </option>
           ))}
         </select>
+      )
+    }
+
+    if (f.type === 'images') {
+      return (
+        <ImageUploadField
+          id={id}
+          value={value}
+          onChange={(v) => setValues((prev) => ({ ...prev, [f.key]: v }))}
+        />
       )
     }
 
