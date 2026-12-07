@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#FEF9C3"/>
+  <ellipse cx="100" cy="72" rx="30" ry="18" fill="#22C55E"/>
+  <ellipse cx="80" cy="84" rx="18" ry="11" fill="#16A34A"/>
+  <ellipse cx="120" cy="84" rx="18" ry="11" fill="#16A34A"/>
+  <path d="M66 100 H134 L124 152 H76 Z" fill="#B45309"/>
+  <rect x="62" y="96" width="76" height="10" rx="4" fill="#92400E"/>
+  <text x="100" y="186" font-family="Arial" font-size="16" text-anchor="middle" fill="#854D0E">Chậu cây mini</text>
+</svg>

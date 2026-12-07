@@ -1,0 +1,17 @@
+export type Product = {
+  id: string
+  name: string
+  description?: string    // phần Giới thiệu, viết cho khách xem, không chứa thông tin chi phí
+  dimensions?: string     // kích thước hiển thị, ví dụ "khoảng 4 × 3 cm"
+  photos: string[]        // ảnh thực tế, có thể nhiều ảnh
+  renders_3d: string[]    // ảnh mô hình 3D (render), có thể nhiều ảnh
+  model_file_url?: string // link tải file 3D
+  category: string        // danh mục: mo-hinh, moc-khoa, do-gia-dung (xem config/categories.ts)
+  material: string        // loại nhựa, khớp với cột material của kho filament
+  grams: number           // số gram nhựa cho một sản phẩm
+  print_hours: number     // thời gian in một sản phẩm (giờ)
+  labor_minutes: number   // nhân công (phút) cho một sản phẩm
+  packaging_cost: number  // bao bì, đồng
+  waste_pct: number       // hao hụt (%)
+  markup_pct: number      // lợi nhuận (%) trên giá vốn, cách A
+}

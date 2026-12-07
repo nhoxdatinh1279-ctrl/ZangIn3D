@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 360">
+  <rect width="800" height="360" fill="#FCE7F3"/>
+  <rect x="250" y="150" width="300" height="180" rx="8" fill="#F08CA8"/>
+  <rect x="235" y="120" width="330" height="40" rx="8" fill="#E0708E"/>
+  <rect x="380" y="120" width="40" height="210" fill="#1F5FBF"/>
+  <rect x="235" y="130" width="330" height="20" fill="#1F5FBF"/>
+  <path d="M400 120 C360 60, 300 70, 330 110 Z" fill="#3BAEE6"/>
+  <path d="M400 120 C440 60, 500 70, 470 110 Z" fill="#3BAEE6"/>
+  <text x="400" y="330" font-family="Arial" font-size="18" text-anchor="middle" fill="#9D174D">Hộp quà tặng (ảnh minh họa)</text>
+</svg>

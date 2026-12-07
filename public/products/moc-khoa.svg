@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#E0F2FE"/>
+  <circle cx="100" cy="70" r="22" fill="none" stroke="#1F5FBF" stroke-width="8"/>
+  <rect x="92" y="90" width="16" height="60" rx="6" fill="#3BAEE6"/>
+  <rect x="100" y="130" width="22" height="10" rx="3" fill="#3BAEE6"/>
+  <text x="100" y="176" font-family="Arial" font-size="16" text-anchor="middle" fill="#1F5FBF">Móc khóa</text>
+</svg>

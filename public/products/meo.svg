@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#FCE7F3"/>
+  <polygon points="62,70 74,40 90,66" fill="#F08CA8"/>
+  <polygon points="138,70 126,40 110,66" fill="#F08CA8"/>
+  <ellipse cx="100" cy="100" rx="46" ry="40" fill="#F08CA8"/>
+  <circle cx="84" cy="94" r="5" fill="#1F5FBF"/>
+  <circle cx="116" cy="94" r="5" fill="#1F5FBF"/>
+  <path d="M94 110 Q100 116 106 110" fill="none" stroke="#1F5FBF" stroke-width="3" stroke-linecap="round"/>
+  <text x="100" y="176" font-family="Arial" font-size="16" text-anchor="middle" fill="#9D174D">Mèo tượng</text>
+</svg>

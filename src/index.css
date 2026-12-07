@@ -1,0 +1,93 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 font-body text-slate-800 antialiased;
+  }
+}
+
+@layer components {
+  /* Khi rê chuột vào một thẻ trong trang trưng bày, các thẻ còn lại mờ đi để làm nổi bật thẻ đang chọn. */
+  .showcase:has(.showcase-card:hover) .showcase-card:not(:hover) {
+    opacity: 0.5;
+    filter: saturate(0.6);
+  }
+
+  /* Bảng đen có bụi phấn mờ, dùng cho trang Công việc. */
+  .chalkboard {
+    background-color: #1f2d2b;
+    background-image:
+      radial-gradient(circle at 18% 12%, rgb(255 255 255 / 0.07), transparent 38%),
+      radial-gradient(circle at 82% 88%, rgb(255 255 255 / 0.05), transparent 42%),
+      radial-gradient(circle at 60% 40%, rgb(255 255 255 / 0.03), transparent 55%);
+  }
+
+  /* Vạch ngang mờ, gợi lớp in của máy FDM. Chỉ dùng cho khung ảnh sản phẩm. */
+  .layer-lines {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      rgb(31 95 191 / 0.08) 0 1px,
+      transparent 1px 9px
+    );
+  }
+
+  /* Ảnh mờ dần và nhô lên nhẹ khi đổi sang ảnh khác. */
+  .animate-fade-in {
+    animation: fade-in 350ms ease-out;
+  }
+
+  /* Nền tối của trình xem ảnh toàn màn hình. */
+  .animate-backdrop-in {
+    animation: backdrop-in 250ms ease-out;
+  }
+
+  /* Ảnh phóng to từ hơi nhỏ khi mở hoặc đổi ảnh trong trình xem. */
+  .animate-zoom-in {
+    animation: zoom-in 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0ms !important;
+  }
+
+  .animate-fade-in,
+  .animate-backdrop-in,
+  .animate-zoom-in {
+    animation: none;
+  }
+}

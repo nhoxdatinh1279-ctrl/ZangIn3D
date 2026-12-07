@@ -1,0 +1,199 @@
+import { useState } from 'react'
+import type { ChangeEvent, FormEvent, ReactNode } from 'react'
+import { useConfirm } from './ConfirmDialog'
+
+export type FieldType = 'text' | 'number' | 'date' | 'select' | 'textarea' | 'lines'
+
+export type FieldDef<T> = {
+  key: keyof T & string
+  label: string
+  type: FieldType
+  required?: boolean
+  min?: number
+  step?: number
+  options?: { value: string; label: string }[]
+  full?: boolean        // chiếm cả hàng trên màn hình rộng
+  placeholder?: string
+}
+
+type Values = Record<string, string>
+
+// Chuyển dữ liệu thành chuỗi để hiển thị trong form.
+function toValues<T>(fields: FieldDef<T>[], row: Partial<T>): Values {
+  const values: Values = {}
+  for (const f of fields) {
+    const v = row[f.key] as unknown
+    if (Array.isArray(v)) values[f.key] = v.join('\n')
+    else if (v === undefined || v === null) values[f.key] = ''
+    else values[f.key] = String(v)
+  }
+  return values
+}
+
+// Chuyển chuỗi trong form về đúng kiểu dữ liệu.
+function fromValues<T>(fields: FieldDef<T>[], values: Values): Omit<T, 'id'> {
+  const out: Record<string, unknown> = {}
+  for (const f of fields) {
+    const raw = (values[f.key] ?? '').trim()
+    if (f.type === 'number') out[f.key] = raw === '' ? 0 : Number(raw)
+    else if (f.type === 'lines') out[f.key] = raw.split('\n').map((s) => s.trim()).filter(Boolean)
+    else out[f.key] = raw
+  }
+  return out as Omit<T, 'id'>
+}
+
+// Kiểm tra từng trường: bắt buộc nhập, số có hợp lệ và không nhỏ hơn giá trị tối thiểu.
+function validateValues<T>(fields: FieldDef<T>[], values: Values): string | null {
+  for (const f of fields) {
+    const raw = (values[f.key] ?? '').trim()
+    if (f.required && raw === '') return `Nhập ${f.label.toLowerCase()}.`
+    if (f.type === 'number' && raw !== '') {
+      const n = Number(raw)
+      if (!Number.isFinite(n)) return `${f.label} phải là số.`
+      if (f.min !== undefined && n < f.min) return `${f.label} không được nhỏ hơn ${f.min}.`
+    }
+  }
+  return null
+}
+
+const inputClass =
+  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-brand-sky focus:outline-none focus:ring-4 focus:ring-brand-sky/20'
+
+type Props<T extends { id: string }> = {
+  title: string
+  isNew: boolean
+  fields: FieldDef<T>[]
+  initial: Partial<T>
+  saving: boolean
+  error: string | null
+  validate?: (input: Omit<T, 'id'>) => string | null
+  onSave: (input: Omit<T, 'id'>) => void
+  onCancel: () => void
+}
+
+// Form thêm hoặc sửa, sinh tự động từ danh sách trường.
+export default function RecordForm<T extends { id: string }>({
+  title,
+  isNew,
+  fields,
+  initial,
+  saving,
+  error,
+  validate,
+  onSave,
+  onCancel,
+}: Props<T>) {
+  const [values, setValues] = useState<Values>(() => toValues(fields, initial))
+  const [validation, setValidation] = useState<string | null>(null)
+
+  const setValue = (key: string) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setValues((v) => ({ ...v, [key]: e.target.value }))
+
+  const confirm = useConfirm()
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const message = validateValues(fields, values)
+    if (message) {
+      setValidation(message)
+      return
+    }
+    const input = fromValues(fields, values)
+    const crossMessage = validate?.(input) ?? null
+    if (crossMessage) {
+      setValidation(crossMessage)
+      return
+    }
+    // Hỏi xác nhận trước khi lưu, sau khi dữ liệu đã hợp lệ.
+    const ok = await confirm({
+      title: isNew ? 'Thêm mục mới này?' : 'Lưu thay đổi này?',
+      message: isNew ? 'Mục sẽ được thêm vào danh sách.' : 'Thông tin sẽ được cập nhật.',
+      confirmLabel: 'Lưu',
+    })
+    if (!ok) return
+
+    setValidation(null)
+    onSave(input)
+  }
+
+  const renderInput = (f: FieldDef<T>): ReactNode => {
+    const id = `field-${f.key}`
+    const value = values[f.key] ?? ''
+
+    if (f.type === 'select') {
+      return (
+        <select id={id} className={inputClass} value={value} onChange={setValue(f.key)}>
+          {f.options?.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )
+    }
+
+    if (f.type === 'textarea' || f.type === 'lines') {
+      return (
+        <textarea
+          id={id}
+          className={inputClass}
+          rows={f.type === 'lines' ? 3 : 2}
+          placeholder={f.placeholder ?? (f.type === 'lines' ? 'Mỗi dòng một đường dẫn' : undefined)}
+          value={value}
+          onChange={setValue(f.key)}
+        />
+      )
+    }
+
+    return (
+      <input
+        id={id}
+        className={inputClass}
+        type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
+        step={f.type === 'number' ? f.step ?? 1 : undefined}
+        min={f.type === 'number' ? f.min : undefined}
+        inputMode={f.type === 'number' ? 'decimal' : undefined}
+        placeholder={f.placeholder}
+        value={value}
+        onChange={setValue(f.key)}
+      />
+    )
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
+      <h2 className="font-semibold text-slate-700">{title}</h2>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {fields.map((f) => (
+          <div key={f.key} className={`space-y-1 text-sm ${f.full ? 'md:col-span-2' : ''}`}>
+            <label htmlFor={`field-${f.key}`} className="text-slate-600">
+              {f.label}
+              {f.required && ' *'}
+            </label>
+            {renderInput(f)}
+          </div>
+        ))}
+      </div>
+
+      {(validation || error) && <p className="text-sm text-red-600">{validation ?? error}</p>}
+
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-full px-5 py-2 text-sm text-slate-600 hover:bg-slate-100"
+        >
+          Hủy
+        </button>
+        <button
+          type="submit"
+          disabled={saving}
+          className="rounded-full bg-brand-blue px-5 py-2 text-sm font-semibold text-white hover:bg-ink disabled:opacity-60"
+        >
+          {saving ? 'Đang lưu...' : 'Lưu'}
+        </button>
+      </div>
+    </form>
+  )
+}
