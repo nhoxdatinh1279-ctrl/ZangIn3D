@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useConfirm } from '../components/ConfirmDialog'
 import RecordForm from '../components/RecordForm'
@@ -8,6 +8,7 @@ import { useCollection } from '../hooks/useCollection'
 import { spoolRepo } from '../lib/filamentRepo'
 import { productRepo } from '../lib/productRepo'
 import { calcBreakdown, materialsLabel, pricePerGramByMaterial, totalGrams } from '../lib/pricing'
+import type { CostBreakdown } from '../lib/pricing'
 import { supabaseConfigured } from '../lib/supabase'
 import type { Product } from '../types/product'
 
@@ -62,6 +63,7 @@ export default function ProductsPage() {
   const [form, setForm] = useState<FormState>({ mode: 'closed' })
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
 
   // Giá nhựa trung bình trên mỗi gram, tính theo từng loại nhựa trong kho.
   const pricePerGram = useMemo(() => pricePerGramByMaterial(spools.rows), [spools.rows])
@@ -110,7 +112,7 @@ export default function ProductsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold">Sản phẩm và giá bán</h1>
-          <p className="mt-1 text-sm text-amber-900">
+          <p className={`mt-1 text-sm ${supabaseConfigured ? 'text-slate-600' : 'text-amber-900'}`}>
             {supabaseConfigured
               ? 'Dữ liệu lưu trên Supabase. Chi phí điện và nhân công là giả định, chưa xác nhận.'
               : 'Chưa kết nối Supabase. Dữ liệu chỉ lưu trên trình duyệt này. Chi phí điện và nhân công là giả định.'}
@@ -150,85 +152,196 @@ export default function ProductsPage() {
       )}
 
       {!loading && !error && products.rows.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="min-w-full text-sm">
-            <thead className="bg-slate-100 text-left text-slate-600">
-              <tr>
-                <th className="px-3 py-2">Ảnh</th>
-                <th className="px-3 py-2">Sản phẩm</th>
-                <th className="px-3 py-2">Nhựa</th>
-                <th className="px-3 py-2 text-right">Tổng (g)</th>
-                <th className="px-3 py-2 text-right">Tiền nhựa</th>
-                <th className="px-3 py-2 text-right">Điện</th>
-                <th className="px-3 py-2 text-right">Công</th>
-                <th className="px-3 py-2 text-right">Bao bì</th>
-                <th className="px-3 py-2 text-right">Hao hụt</th>
-                <th className="px-3 py-2 text-right">Giá vốn</th>
-                <th className="px-3 py-2 text-right">Giá bán</th>
-                <th className="px-3 py-2 text-right">Lãi/sp</th>
-                <th className="px-3 py-2 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {products.rows.map((p) => {
-                const b = calcBreakdown(p, pricePerGram)
-                return (
-                  <tr key={p.id} className="border-t border-slate-100">
-                    <td className="px-3 py-2">
-                      {p.photos[0] ? (
-                        <Link to={`/san-pham/${p.id}`}>
-                          <img src={p.photos[0]} alt={p.name} loading="lazy" className="h-12 w-12 rounded-md object-cover" />
-                        </Link>
-                      ) : (
-                        <div className="flex h-12 w-12 items-center justify-center rounded-md bg-slate-100 text-xs text-slate-400">
-                          Không ảnh
-                        </div>
+        <>
+          {/* Máy tính bảng và máy tính: bảng đầy đủ, chi tiết giá mở ra khi bấm */}
+          <div className="hidden overflow-x-auto rounded-lg border border-slate-200 bg-white md:block">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-100 text-left text-slate-600">
+                <tr>
+                  <th className="px-4 py-2">Ảnh</th>
+                  <th className="px-4 py-2">Sản phẩm</th>
+                  <th className="px-4 py-2 text-right">Giá vốn</th>
+                  <th className="px-4 py-2 text-right">Giá bán</th>
+                  <th className="px-4 py-2 text-right">Lãi/sp</th>
+                  <th className="px-4 py-2 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {products.rows.map((p) => {
+                  const b = calcBreakdown(p, pricePerGram)
+                  const open = expandedId === p.id
+                  return (
+                    <Fragment key={p.id}>
+                      <tr className="border-t border-slate-100 align-middle">
+                        <td className="px-4 py-2">
+                          <Thumb src={p.photos[0]} alt={p.name} />
+                        </td>
+                        <td className="px-4 py-2">
+                          <Link to={`/san-pham/${p.id}`} className="font-medium hover:text-brand-blue hover:underline">
+                            {p.name}
+                          </Link>
+                          <div className="text-xs text-slate-500">
+                            {materialsLabel(p)} · {totalGrams(p)} g
+                          </div>
+                          {!b && <MissingMaterial parts={p.parts} pricePerGram={pricePerGram} />}
+                        </td>
+                        <td className="px-4 py-2 text-right">{b ? formatVnd(b.cost) : '—'}</td>
+                        <td className="px-4 py-2 text-right font-semibold text-brand-blue">
+                          {b ? formatVnd(b.price) : '—'}
+                        </td>
+                        <td className="px-4 py-2 text-right text-emerald-700">{b ? formatVnd(b.profit) : '—'}</td>
+                        <td className="space-x-1 px-4 py-2 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            disabled={!b}
+                            aria-expanded={open}
+                            onClick={() => setExpandedId(open ? null : p.id)}
+                            className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                          >
+                            {open ? 'Ẩn' : 'Chi tiết'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setForm({ mode: 'edit', row: p })}
+                            className="rounded-md px-2 py-1 text-brand-blue hover:bg-brand-blue/10"
+                          >
+                            Sửa
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => remove(p)}
+                            className="rounded-md px-2 py-1 text-red-600 hover:bg-red-50"
+                          >
+                            Xóa
+                          </button>
+                        </td>
+                      </tr>
+                      {open && b && (
+                        <tr className="bg-slate-50">
+                          <td colSpan={6} className="px-4 py-3">
+                            <BreakdownList b={b} />
+                          </td>
+                        </tr>
                       )}
-                    </td>
-                    <td className="px-3 py-2 font-medium">
-                      <Link to={`/san-pham/${p.id}`} className="hover:text-brand-blue hover:underline">
+                    </Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Điện thoại: mỗi sản phẩm một thẻ, các nút to để bấm dễ */}
+          <ul className="space-y-3 md:hidden">
+            {products.rows.map((p) => {
+              const b = calcBreakdown(p, pricePerGram)
+              const open = expandedId === p.id
+              return (
+                <li key={p.id} className="rounded-lg border border-slate-200 bg-white p-4">
+                  <div className="flex gap-3">
+                    <Thumb src={p.photos[0]} alt={p.name} />
+                    <div className="min-w-0 flex-1">
+                      <Link to={`/san-pham/${p.id}`} className="block truncate font-medium hover:text-brand-blue">
                         {p.name}
                       </Link>
-                    </td>
-                    <td className="px-3 py-2">{materialsLabel(p)}</td>
-                    <td className="px-3 py-2 text-right">{totalGrams(p)}</td>
-                    <td className="px-3 py-2 text-right">{b ? formatVnd(b.material) : '—'}</td>
-                    <td className="px-3 py-2 text-right">{b ? formatVnd(b.electricity) : '—'}</td>
-                    <td className="px-3 py-2 text-right">{b ? formatVnd(b.labor) : '—'}</td>
-                    <td className="px-3 py-2 text-right">{b ? formatVnd(b.packaging) : '—'}</td>
-                    <td className="px-3 py-2 text-right">{b ? formatVnd(b.waste) : '—'}</td>
-                    <td className="px-3 py-2 text-right">{b ? formatVnd(b.cost) : '—'}</td>
-                    <td className="px-3 py-2 text-right font-semibold text-brand-blue">
-                      {b ? formatVnd(b.price) : 'Thiếu giá nhựa'}
-                    </td>
-                    <td className="px-3 py-2 text-right text-emerald-700">{b ? formatVnd(b.profit) : '—'}</td>
-                    <td className="space-x-2 px-3 py-2 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setForm({ mode: 'edit', row: p })}
-                        className="rounded-md px-2 py-1 text-brand-blue hover:bg-brand-blue/10"
-                      >
-                        Sửa
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => remove(p)}
-                        className="rounded-md px-2 py-1 text-red-600 hover:bg-red-50"
-                      >
-                        Xóa
-                      </button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                      <div className="text-xs text-slate-500">
+                        {materialsLabel(p)} · {totalGrams(p)} g
+                      </div>
+                      {b ? (
+                        <div className="mt-2 flex items-baseline gap-3">
+                          <span className="font-display text-lg text-brand-blue">{formatVnd(b.price)}</span>
+                          <span className="text-xs text-emerald-700">lãi {formatVnd(b.profit)}</span>
+                        </div>
+                      ) : (
+                        <MissingMaterial parts={p.parts} pricePerGram={pricePerGram} />
+                      )}
+                    </div>
+                  </div>
+
+                  {open && b && (
+                    <div className="mt-3 border-t border-slate-100 pt-3">
+                      <BreakdownList b={b} />
+                    </div>
+                  )}
+
+                  <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
+                    <button
+                      type="button"
+                      disabled={!b}
+                      aria-expanded={open}
+                      onClick={() => setExpandedId(open ? null : p.id)}
+                      className="rounded-lg bg-slate-100 py-2 font-medium text-slate-700 disabled:opacity-40"
+                    >
+                      {open ? 'Ẩn' : 'Chi tiết'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm({ mode: 'edit', row: p })}
+                      className="rounded-lg bg-brand-blue/10 py-2 font-medium text-brand-blue"
+                    >
+                      Sửa
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => remove(p)}
+                      className="rounded-lg bg-red-50 py-2 font-medium text-red-600"
+                    >
+                      Xóa
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </>
       )}
 
       <p className="text-xs text-slate-500">
         Giá bán = giá vốn × (1 + % lợi nhuận), làm tròn lên 1.000đ. Mỗi loại nhựa tính theo giá trung bình trong kho filament.
       </p>
     </section>
+  )
+}
+
+function Thumb({ src, alt }: { src?: string; alt: string }) {
+  if (!src) {
+    return (
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[10px] text-slate-400">
+        Không ảnh
+      </div>
+    )
+  }
+  return <img src={src} alt={alt} loading="lazy" className="h-12 w-12 shrink-0 rounded-md object-cover" />
+}
+
+// Gợi ý khi kho chưa có cuộn của một loại nhựa, kèm liên kết tới trang Kho.
+function MissingMaterial({ parts, pricePerGram }: { parts: Product['parts']; pricePerGram: Map<string, number> }) {
+  const missing = [...new Set(parts.map((p) => p.material).filter((m) => !pricePerGram.has(m)))]
+  return (
+    <p className="mt-1 text-xs text-red-600">
+      Thiếu giá {missing.join(', ')}.{' '}
+      <Link to="/kho" className="font-semibold underline underline-offset-2">
+        Thêm cuộn trong Kho filament
+      </Link>
+    </p>
+  )
+}
+
+function BreakdownList({ b }: { b: CostBreakdown }) {
+  const rows: [string, number][] = [
+    ['Tiền nhựa', b.material],
+    ['Điện', b.electricity],
+    ['Công', b.labor],
+    ['Bao bì', b.packaging],
+    ['Hao hụt', b.waste],
+  ]
+  return (
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-5">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex justify-between gap-2 sm:block">
+          <dt className="text-slate-500">{label}</dt>
+          <dd className="font-medium text-ink">{formatVnd(value)}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }

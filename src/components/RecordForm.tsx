@@ -3,8 +3,9 @@ import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import { useConfirm } from './ConfirmDialog'
 import ImageUploadField from './ImageUploadField'
 import PartsField, { parseParts } from './PartsField'
+import ItemsField from './ItemsField'
 
-export type FieldType = 'text' | 'number' | 'date' | 'select' | 'textarea' | 'lines' | 'images' | 'parts'
+export type FieldType = 'text' | 'number' | 'date' | 'select' | 'textarea' | 'lines' | 'images' | 'parts' | 'items'
 
 export type FieldDef<T> = {
   key: keyof T & string
@@ -25,7 +26,7 @@ function toValues<T>(fields: FieldDef<T>[], row: Partial<T>): Values {
   const values: Values = {}
   for (const f of fields) {
     const v = row[f.key] as unknown
-    if (f.type === 'parts') values[f.key] = JSON.stringify(v ?? [])
+    if (f.type === 'parts' || f.type === 'items') values[f.key] = JSON.stringify(v ?? [])
     else if (Array.isArray(v)) values[f.key] = v.join('\n')
     else if (v === undefined || v === null) values[f.key] = ''
     else values[f.key] = String(v)
@@ -39,7 +40,7 @@ function fromValues<T>(fields: FieldDef<T>[], values: Values): Omit<T, 'id'> {
   for (const f of fields) {
     const raw = (values[f.key] ?? '').trim()
     if (f.type === 'number') out[f.key] = raw === '' ? 0 : Number(raw)
-    else if (f.type === 'parts') out[f.key] = parseParts(raw)
+    else if (f.type === 'parts' || f.type === 'items') out[f.key] = parseParts(raw)
     else if (f.type === 'lines' || f.type === 'images') out[f.key] = raw.split('\n').map((s) => s.trim()).filter(Boolean)
     else out[f.key] = raw
   }
@@ -133,6 +134,17 @@ export default function RecordForm<T extends { id: string }>({
             </option>
           ))}
         </select>
+      )
+    }
+
+    if (f.type === 'items') {
+      return (
+        <ItemsField
+          id={id}
+          value={value}
+          options={f.options ?? []}
+          onChange={(v) => setValues((prev) => ({ ...prev, [f.key]: v }))}
+        />
       )
     }
 

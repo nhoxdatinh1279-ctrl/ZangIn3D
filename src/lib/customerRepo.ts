@@ -39,14 +39,21 @@ export async function listCustomers(): Promise<Customer[]> {
   return (data ?? []) as Customer[]
 }
 
-export async function createCustomer(input: CustomerInput): Promise<void> {
+// Trả về khách vừa tạo, kèm id để gắn vào đơn hàng.
+export async function createCustomer(input: CustomerInput): Promise<Customer> {
   if (!supabaseConfigured) {
-    writeLocal([...readLocal(), { id: newLocalId(), ...input }])
-    return
+    const created: Customer = { id: newLocalId(), ...input }
+    writeLocal([...readLocal(), created])
+    return created
   }
 
-  const { error } = await supabase.from('customers').insert(input)
+  const { data, error } = await supabase
+    .from('customers')
+    .insert(input)
+    .select('id, name, phone, address, note')
+    .single()
   if (error) throw new Error(error.message)
+  return data as Customer
 }
 
 export async function updateCustomer(id: string, input: CustomerInput): Promise<void> {

@@ -6,11 +6,17 @@ import type { FieldDef } from '../components/RecordForm'
 import StickyNote from '../components/StickyNote'
 import type { Offset } from '../components/StickyNote'
 import { useCollection } from '../hooks/useCollection'
+import { createCustomer, listCustomers } from '../lib/customerRepo'
 import { orderRepo } from '../lib/orderRepo'
+import { productRepo } from '../lib/productRepo'
 import { supabaseConfigured } from '../lib/supabase'
+import type { Customer } from '../types/customer'
 import type { Order, Priority } from '../types/order'
 
 const PRIORITY_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 }
+
+// Giá trị đặc biệt trong ô chọn khách: tạo khách hàng mới ngay khi lưu đơn.
+const NEW_CUSTOMER = '__new__'
 
 const PRIORITY_OPTIONS = [
   { value: 'high', label: 'Cao' },
@@ -23,24 +29,10 @@ const STATUS_OPTIONS = [
   { value: 'done', label: 'Đã xong' },
 ]
 
-const fields: FieldDef<Order>[] = [
-  { key: 'customer_name', label: 'Tên khách hàng', type: 'text', required: true },
-  { key: 'priority', label: 'Độ ưu tiên', type: 'select', required: true, options: PRIORITY_OPTIONS },
-  { key: 'due_date', label: 'Ngày giao', type: 'date', required: true },
-  { key: 'status', label: 'Trạng thái', type: 'select', options: STATUS_OPTIONS },
-  {
-    key: 'items',
-    label: 'Sản phẩm (mỗi dòng một sản phẩm, ví dụ: Móc khóa Zang x2)',
-    type: 'lines',
-    required: true,
-    full: true,
-  },
-  { key: 'note', label: 'Ghi chú', type: 'textarea', full: true },
-]
-
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
 const emptyInput: Omit<Order, 'id'> = {
+  customer_id: null,
   customer_name: '',
   items: [],
   priority: 'medium',
@@ -68,6 +60,9 @@ export default function TasksPage() {
   const { rows, loading, error, setError, reload } = useCollection(orderRepo)
   const confirm = useConfirm()
 
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [products, setProducts] = useState<{ id: string; name: string }[]>([])
+
   const [showDone, setShowDone] = useState(false)
   const [form, setForm] = useState<FormState>({ mode: 'closed' })
   const [saving, setSaving] = useState(false)
@@ -76,6 +71,19 @@ export default function TasksPage() {
   const [zoomId, setZoomId] = useState<string | null>(null)
   const [returning, setReturning] = useState(false)
   const returnTimer = useRef<number | null>(null)
+
+  const loadCustomers = () =>
+    listCustomers()
+      .then(setCustomers)
+      .catch(() => setCustomers([]))
+
+  useEffect(() => {
+    loadCustomers()
+    productRepo
+      .list()
+      .then((list) => setProducts(list.map((p) => ({ id: p.id, name: p.name }))))
+      .catch(() => setProducts([]))
+  }, [])
 
   useEffect(() => () => {
     if (returnTimer.current) clearTimeout(returnTimer.current)
@@ -88,6 +96,50 @@ export default function TasksPage() {
       // Trình duyệt chặn lưu trữ thì bỏ qua, vị trí chỉ giữ trong phiên này.
     }
   }, [offsets])
+
+  const productNames = useMemo(() => new Map(products.map((p) => [p.id, p.name])), [products])
+
+  // Các ô của form: khách chọn từ danh sách, sản phẩm chọn từ danh mục.
+  const fields = useMemo<FieldDef<Order>[]>(
+    () => [
+      {
+        key: 'customer_id',
+        label: 'Khách hàng',
+        type: 'select',
+        required: true,
+        options: [
+          { value: '', label: '— Chọn khách hàng —' },
+          ...customers.map((c) => ({ value: c.id, label: c.name })),
+          { value: NEW_CUSTOMER, label: '+ Khách hàng mới' },
+        ],
+      },
+      { key: 'customer_name', label: 'Tên khách hàng mới (khi chọn "Khách hàng mới")', type: 'text' },
+      { key: 'priority', label: 'Độ ưu tiên', type: 'select', required: true, options: PRIORITY_OPTIONS },
+      { key: 'due_date', label: 'Ngày giao', type: 'date', required: true },
+      { key: 'status', label: 'Trạng thái', type: 'select', options: STATUS_OPTIONS },
+      {
+        key: 'items',
+        label: 'Sản phẩm trong đơn',
+        type: 'items',
+        required: true,
+        full: true,
+        options: [...productNames].map(([value, label]) => ({ value, label })),
+      },
+      { key: 'note', label: 'Ghi chú', type: 'textarea', full: true },
+    ],
+    [customers, productNames],
+  )
+
+  const validateOrder = (input: Omit<Order, 'id'>): string | null => {
+    if (input.items.length === 0) return 'Thêm ít nhất một sản phẩm.'
+    if (input.items.some((i) => !i.product_id)) return 'Chọn sản phẩm cho mỗi dòng.'
+    if (input.customer_id === NEW_CUSTOMER && !input.customer_name.trim()) return 'Nhập tên khách hàng mới.'
+    return null
+  }
+
+  // Tên sản phẩm và số lượng hiển thị trên giấy note.
+  const labelsOf = (order: Order) =>
+    order.items.map((i) => `${productNames.get(i.product_id) ?? 'Sản phẩm đã xóa'} x${i.quantity}`)
 
   // Việc cần làm lên trước, xếp theo độ ưu tiên rồi đến ngày giao. Việc đã xong xuống cuối.
   const board = useMemo(
@@ -140,10 +192,23 @@ export default function TasksPage() {
     setSaving(true)
     setFormError(null)
     try {
-      if (form.mode === 'edit') await orderRepo.update(form.row.id, input)
-      else await orderRepo.create(input)
+      let customerId: string | null = input.customer_id || null
+      let customerName = input.customer_name
+
+      if (input.customer_id === NEW_CUSTOMER) {
+        const created = await createCustomer({ name: input.customer_name.trim(), phone: '', address: '', note: '' })
+        customerId = created.id
+        customerName = created.name
+      } else if (customerId) {
+        customerName = customers.find((c) => c.id === customerId)?.name ?? customerName
+      }
+
+      const payload: Omit<Order, 'id'> = { ...input, customer_id: customerId, customer_name: customerName }
+      if (form.mode === 'edit') await orderRepo.update(form.row.id, payload)
+      else await orderRepo.create(payload)
+
       closeForm()
-      await reload()
+      await Promise.all([reload(), loadCustomers()])
     } catch (e) {
       setFormError((e as Error).message)
     } finally {
@@ -223,7 +288,7 @@ export default function TasksPage() {
           initial={form.mode === 'edit' ? form.row : emptyInput}
           saving={saving}
           error={formError}
-          validate={(input) => (input.items.length === 0 ? 'Nhập ít nhất một sản phẩm.' : null)}
+          validate={validateOrder}
           onSave={save}
           onCancel={closeForm}
         />
@@ -245,6 +310,7 @@ export default function TasksPage() {
                   key={order.id}
                   order={order}
                   index={i}
+                  itemLabels={labelsOf(order)}
                   offset={offsets[order.id]}
                   returning={returning}
                   onMove={(offset) => moveNote(order.id, offset)}
@@ -291,6 +357,7 @@ export default function TasksPage() {
                 order={zoomed}
                 index={0}
                 variant="zoom"
+                itemLabels={labelsOf(zoomed)}
                 onDone={toggleDone}
                 onEdit={edit}
                 onDelete={remove}

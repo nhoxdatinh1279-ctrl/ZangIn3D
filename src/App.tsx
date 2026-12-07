@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { supabaseConfigured } from './lib/supabase'
+import Footer from './components/Footer'
 import CustomersPage from './pages/CustomersPage'
 import DashboardPage from './pages/DashboardPage'
 import FilamentPage from './pages/FilamentPage'
@@ -26,7 +27,7 @@ const navItems = [
 
 export default function App() {
   return (
-    <div className="min-h-screen">
+    <div className="flex min-h-screen flex-col">
       <header className="bg-brand-blue text-white">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 md:flex-row md:items-center md:justify-between">
           <img src="/logo.png" alt="Zang In 3D" className="h-14 w-auto" />
@@ -34,7 +35,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
         {!supabaseConfigured && (
           <div className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
             Chưa cấu hình Supabase. Sao chép <code>.env.example</code> thành <code>.env.local</code> và điền URL cùng khóa anon.
@@ -55,6 +56,8 @@ export default function App() {
           <Route path="*" element={<PlaceholderPage title="Không tìm thấy trang" />} />
         </Routes>
       </main>
+
+      <Footer />
     </div>
   )
 }
@@ -92,7 +95,10 @@ function NavMenu() {
   }, [pathname])
 
   return (
-    <nav ref={navRef} className="relative flex flex-wrap gap-2">
+    <nav
+      ref={navRef}
+      className="relative -mx-1 flex max-w-full gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:gap-2 md:overflow-visible md:p-0"
+    >
       {indicator && (
         <span
           aria-hidden="true"
@@ -112,7 +118,7 @@ function NavMenu() {
           to={item.to}
           end={item.to === '/'}
           className={({ isActive }) =>
-            `relative z-10 rounded-md px-3 py-1.5 text-sm transition-[color,background-color,transform] duration-200 active:scale-95 motion-reduce:transition-none ${
+            `relative z-10 shrink-0 rounded-md px-2.5 py-1.5 text-sm transition-[color,background-color,transform] duration-200 active:scale-95 motion-reduce:transition-none md:px-3 ${
               isActive ? 'font-semibold text-brand-blue' : 'hover:bg-white/15'
             }`
           }

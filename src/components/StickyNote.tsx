@@ -45,6 +45,7 @@ type Props = {
   variant?: 'board' | 'zoom'             // board: trên bảng, kéo được. zoom: phóng to, đọc rõ
   offset?: Offset                        // vị trí kéo lệch so với ô lưới
   returning?: boolean                    // đang trượt về vị trí cũ, chạy chậm hơn để thấy rõ
+  itemLabels?: string[]                  // tên sản phẩm và số lượng để hiển thị, ví dụ "Móc khóa Zang x2"
   onMove?: (offset: Offset) => void      // gọi khi đang kéo
   onZoom?: (order: Order) => void        // gọi khi bấm nhẹ (không kéo) hoặc bấm nút phóng to
   onDone: (order: Order) => void
@@ -60,6 +61,7 @@ export default function StickyNote({
   variant = 'board',
   offset = { x: 0, y: 0 },
   returning = false,
+  itemLabels = [],
   onMove,
   onZoom,
   onDone,
@@ -184,8 +186,8 @@ export default function StickyNote({
       <h3 className={`font-display leading-snug ${s.title}`}>{order.customer_name}</h3>
 
       <ul className={s.items}>
-        {order.items.map((item) => (
-          <li key={item} className="flex gap-2">
+        {itemLabels.map((item, i) => (
+          <li key={`${item}-${i}`} className="flex gap-2">
             <span aria-hidden="true">•</span>
             <span>{item}</span>
           </li>

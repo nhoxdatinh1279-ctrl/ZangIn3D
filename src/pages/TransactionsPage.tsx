@@ -53,7 +53,7 @@ export default function TransactionsPage() {
       emptyInput={emptyInput}
       addLabel="Thêm giao dịch"
       notice={
-        <p className="mt-1 text-sm text-amber-900">
+        <p className={`mt-1 text-sm ${supabaseConfigured ? 'text-slate-600' : 'text-amber-900'}`}>
           {supabaseConfigured
             ? 'Dữ liệu lưu trên Supabase.'
             : 'Chưa kết nối Supabase. Dữ liệu chỉ lưu trên trình duyệt này.'}

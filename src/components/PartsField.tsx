@@ -34,7 +34,7 @@ export default function PartsField({ id, value, onChange }: Props) {
   return (
     <div className="space-y-3">
       {parts.map((part, i) => (
-        <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2">
+        <div key={i} className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
           <label className="space-y-1 text-xs text-slate-500">
             Loại nhựa
             <select
@@ -76,7 +76,7 @@ export default function PartsField({ id, value, onChange }: Props) {
             aria-label={`Bỏ loại nhựa ${i + 1}`}
             onClick={() => removeAt(i)}
             disabled={parts.length === 1}
-            className="mb-0.5 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-40"
+            className="col-span-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-40 sm:col-span-1 sm:mb-0.5"
           >
             Bỏ
           </button>
