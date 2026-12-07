@@ -1,12 +1,13 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useConfirm } from '../components/ConfirmDialog'
-import RecordForm from '../components/RecordForm'
+import RecordForm, { ADD_NEW_OPTION } from '../components/RecordForm'
 import type { FieldDef } from '../components/RecordForm'
-import { categoryRepo } from '../lib/categoryRepo'
+import TextPrompt from '../components/TextPrompt'
 import { MAX_FEATURED } from '../config/showcase'
 import { useCollection } from '../hooks/useCollection'
 import { spoolRepo } from '../lib/filamentRepo'
+import { categoryRepo, slugify } from '../lib/categoryRepo'
 import { productRepo } from '../lib/productRepo'
 import { calcBreakdown, materialsLabel, pricePerGramByMaterial, totalGrams } from '../lib/pricing'
 import type { CostBreakdown } from '../lib/pricing'
@@ -15,9 +16,20 @@ import type { Product } from '../types/product'
 
 const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')}đ`
 
-const buildFields = (categoryOptions: { value: string; label: string }[]): FieldDef<Product>[] => [
+// Ô danh mục có thêm lựa chọn "+ Thêm danh mục mới", mở hộp nhập khi được chọn.
+const buildFields = (
+  categoryOptions: { value: string; label: string }[],
+  onAddNew: () => Promise<string | null>,
+): FieldDef<Product>[] => [
   { key: 'name', label: 'Tên sản phẩm', type: 'text', required: true },
-  { key: 'category', label: 'Danh mục', type: 'select', required: true, options: categoryOptions },
+  {
+    key: 'category',
+    label: 'Danh mục',
+    type: 'select',
+    required: true,
+    options: [...categoryOptions, { value: ADD_NEW_OPTION, label: '+ Thêm danh mục mới' }],
+    onAddNew,
+  },
   { key: 'featured', label: `Ghim ở tab Tất cả (tối đa ${MAX_FEATURED} sản phẩm)`, type: 'bool', full: true },
   { key: 'parts', label: 'Loại nhựa, số gram và giờ in (mỗi loại một dòng)', type: 'parts', required: true, full: true },
   { key: 'labor_minutes', label: 'Nhân công (phút)', type: 'number', min: 0 },
@@ -62,14 +74,48 @@ export default function ProductsPage() {
   const products = useCollection(productRepo)
   const spools = useCollection(spoolRepo)
   const categories = useCollection(categoryRepo)
+  const confirm = useConfirm()
+
+  const [form, setForm] = useState<FormState>({ mode: 'closed' })
+  const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [toggleError, setToggleError] = useState<string | null>(null)
+  // Hộp nhập tên danh mục mới đang mở. resolve trả về mã danh mục, hoặc null nếu hủy.
+  const [askingCategory, setAskingCategory] = useState<{ resolve: (value: string | null) => void } | null>(null)
+
+  // Mở hộp nhập và chờ người dùng đặt tên. Trả về mã danh mục vừa chọn.
+  const askNewCategory = useCallback(
+    () => new Promise<string | null>((resolve) => setAskingCategory({ resolve })),
+    [],
+  )
+
+  const cancelCategory = useCallback(() => {
+    askingCategory?.resolve(null)
+    setAskingCategory(null)
+  }, [askingCategory])
+
+  const confirmCategory = async (name: string) => {
+    const value = slugify(name)
+    if (!categories.rows.some((c) => c.value === value)) {
+      await categoryRepo.create({ label: name, value: '' })
+    }
+    await categories.reload()
+    askingCategory?.resolve(value)
+    setAskingCategory(null)
+  }
+
   const fields = useMemo(
     () =>
       buildFields(
         categories.rows.map((c) => ({ value: c.value, label: c.label })),
+        askNewCategory,
       ),
-    [categories.rows],
+    [categories.rows, askNewCategory],
   )
-  const confirm = useConfirm()
+
+  // Giá nhựa trung bình trên mỗi gram, tính theo từng loại nhựa trong kho.
+  const pricePerGram = useMemo(() => pricePerGramByMaterial(spools.rows), [spools.rows])
 
   // Giới hạn số sản phẩm được ghim. Không tính sản phẩm đang sửa.
   const featuredLimit = (input: Omit<Product, 'id'>): string | null => {
@@ -80,14 +126,6 @@ export default function ProductsPage() {
       ? `Chỉ ghim tối đa ${MAX_FEATURED} sản phẩm. Bỏ ghim một sản phẩm khác trước.`
       : null
   }
-
-  const [form, setForm] = useState<FormState>({ mode: 'closed' })
-  const [saving, setSaving] = useState(false)
-  const [formError, setFormError] = useState<string | null>(null)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
-
-  // Giá nhựa trung bình trên mỗi gram, tính theo từng loại nhựa trong kho.
-  const pricePerGram = useMemo(() => pricePerGramByMaterial(spools.rows), [spools.rows])
 
   const closeForm = () => {
     setForm({ mode: 'closed' })
@@ -125,7 +163,31 @@ export default function ProductsPage() {
     }
   }
 
-  const loading = products.loading || spools.loading
+  // Bật hoặc tắt ghim ngay trong danh sách. Đổi giao diện trước, lưu lên server ở nền, lỗi thì quay lại.
+  const toggleFeatured = async (p: Product) => {
+    setToggleError(null)
+    if (!p.featured) {
+      const pinned = products.rows.filter((r) => r.featured).length
+      if (pinned >= MAX_FEATURED) {
+        setToggleError(`Chỉ ghim tối đa ${MAX_FEATURED} sản phẩm. Bỏ ghim một sản phẩm khác trước.`)
+        return
+      }
+    }
+    const next = !p.featured
+    const setFeatured = (value: boolean) =>
+      products.setRows((prev) => prev.map((r) => (r.id === p.id ? { ...r, featured: value } : r)))
+
+    setFeatured(next)
+    try {
+      const { id, ...rest } = p
+      await productRepo.update(id, { ...rest, featured: next })
+    } catch (e) {
+      setFeatured(!next)
+      setToggleError((e as Error).message)
+    }
+  }
+
+  const loading = products.loading || spools.loading || categories.loading
   const error = products.error ?? spools.error
 
   return (
@@ -163,7 +225,18 @@ export default function ProductsPage() {
         />
       )}
 
+      {askingCategory && (
+        <TextPrompt
+          title="Thêm danh mục mới"
+          label="Tên danh mục"
+          confirmLabel="Thêm"
+          onConfirm={confirmCategory}
+          onCancel={cancelCategory}
+        />
+      )}
+
       {error && <p className="text-sm text-red-600">Lỗi tải dữ liệu: {error}</p>}
+      {toggleError && <p className="text-sm text-red-600">{toggleError}</p>}
       {loading && <p className="text-sm text-slate-500">Đang tải...</p>}
 
       {!loading && !error && products.rows.length === 0 && (
@@ -184,6 +257,7 @@ export default function ProductsPage() {
                   <th className="px-4 py-2 text-right">Giá vốn</th>
                   <th className="px-4 py-2 text-right">Giá bán</th>
                   <th className="px-4 py-2 text-right">Lãi/sp</th>
+                  <th className="px-4 py-2 text-center">Ghim</th>
                   <th className="px-4 py-2 text-right">Thao tác</th>
                 </tr>
               </thead>
@@ -211,6 +285,9 @@ export default function ProductsPage() {
                           {b ? formatVnd(b.price) : '—'}
                         </td>
                         <td className="px-4 py-2 text-right text-emerald-700">{b ? formatVnd(b.profit) : '—'}</td>
+                        <td className="px-4 py-2 text-center">
+                          <FeaturedSwitch on={p.featured} onToggle={() => toggleFeatured(p)} />
+                        </td>
                         <td className="space-x-1 px-4 py-2 text-right whitespace-nowrap">
                           <button
                             type="button"
@@ -239,7 +316,7 @@ export default function ProductsPage() {
                       </tr>
                       {open && b && (
                         <tr className="bg-slate-50">
-                          <td colSpan={6} className="px-4 py-3">
+                          <td colSpan={7} className="px-4 py-3">
                             <BreakdownList b={b} />
                           </td>
                         </tr>
@@ -283,6 +360,11 @@ export default function ProductsPage() {
                       <BreakdownList b={b} />
                     </div>
                   )}
+
+                  <div className="mt-3 flex items-center justify-between">
+                    <span className="text-sm text-slate-600">Ghim ở tab Tất cả</span>
+                    <FeaturedSwitch on={p.featured} onToggle={() => toggleFeatured(p)} />
+                  </div>
 
                   <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
                     <button
@@ -344,6 +426,28 @@ function MissingMaterial({ parts, pricePerGram }: { parts: Product['parts']; pri
         Thêm cuộn trong Kho filament
       </Link>
     </p>
+  )
+}
+
+// Nút gạt bật/tắt ghim. Viên tròn trượt sang phải khi bật.
+function FeaturedSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label="Ghim ở tab Tất cả"
+      onClick={onToggle}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-sky/50 ${
+        on ? 'bg-brand-blue' : 'bg-slate-300'
+      }`}
+    >
+      <span
+        className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${
+          on ? 'translate-x-5' : 'translate-x-0.5'
+        }`}
+      />
+    </button>
   )
 }
 

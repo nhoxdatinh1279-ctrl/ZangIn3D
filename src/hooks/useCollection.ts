@@ -23,5 +23,5 @@ export function useCollection<T extends { id: string }>(repo: Repo<T>) {
     reload()
   }, [reload])
 
-  return { rows, loading, error, setError, reload }
+  return { rows, setRows, loading, error, setError, reload }
 }

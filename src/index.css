@@ -33,6 +33,29 @@
     }
   }
 
+  /* Bot đi lại và làm trò. */
+  .mascot-walk {
+    animation: mascot-bob 0.5s ease-in-out infinite;
+  }
+  .mascot-jump {
+    animation: mascot-jump 0.7s ease-out;
+  }
+  .mascot-spin {
+    animation: mascot-spin 0.9s ease-in-out;
+  }
+  .mascot-wobble {
+    animation: mascot-wobble 0.8s ease-in-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mascot-walk,
+    .mascot-jump,
+    .mascot-spin,
+    .mascot-wobble {
+      animation: none;
+    }
+  }
+
   /* Bảng đen có bụi phấn mờ, dùng cho trang Công việc. */
   .chalkboard {
     background-color: #1f2d2b;
@@ -86,6 +109,47 @@
   }
   50% {
     transform: translateY(-8px);
+  }
+}
+
+@keyframes mascot-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes mascot-jump {
+  0% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-30px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes mascot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes mascot-wobble {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-12deg);
+  }
+  75% {
+    transform: rotate(12deg);
   }
 }
 

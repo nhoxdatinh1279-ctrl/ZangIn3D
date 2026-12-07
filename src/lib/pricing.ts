@@ -37,8 +37,11 @@ export const materialsLabel = (p: Product): string => p.parts.map((x) => x.mater
 // Tổng gram nhựa của sản phẩm.
 export const totalGrams = (p: Product): number => p.parts.reduce((sum, x) => sum + x.grams, 0)
 
+// Các trường cần để tính giá. Dùng chung cho sản phẩm và trang Máy tính.
+export type CostInput = Pick<Product, 'parts' | 'labor_minutes' | 'packaging_cost' | 'waste_pct' | 'markup_pct'>
+
 // Tính giá vốn và giá bán. Trả về null nếu thiếu giá nhựa của một loại trong kho.
-export function calcBreakdown(p: Product, pricePerGram: Map<string, number>): CostBreakdown | null {
+export function calcBreakdown(p: CostInput, pricePerGram: Map<string, number>): CostBreakdown | null {
   let material = 0
   let electricity = 0
 

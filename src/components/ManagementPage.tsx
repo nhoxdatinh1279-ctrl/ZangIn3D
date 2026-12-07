@@ -2,14 +2,21 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Repo } from '../lib/createRepo'
 import { useCollection } from '../hooks/useCollection'
-import RecordForm from './RecordForm'
 import { useConfirm } from './ConfirmDialog'
+import RecordForm from './RecordForm'
 import type { FieldDef } from './RecordForm'
 
 export type Column<T> = {
   label: string
   render: (row: T) => ReactNode
   align?: 'right'
+}
+
+// Các hàm mà nút riêng của một dòng có thể dùng để tải lại danh sách hoặc báo lỗi.
+export type ManagementContext = {
+  reload: () => Promise<void>
+  setError: (message: string | null) => void
+  closeForm: () => void
 }
 
 type Props<T extends { id: string }> = {
@@ -23,6 +30,9 @@ type Props<T extends { id: string }> = {
   summary?: (rows: T[]) => ReactNode  // khối tổng hợp phía trên bảng
   notice?: ReactNode                  // thông báo, ví dụ chưa kết nối Supabase
   addLabel?: string
+  formExtra?: (row: T, ctx: ManagementContext) => ReactNode    // nội dung thêm dưới form sửa, ví dụ nút thao tác
+  rowClassName?: (row: T) => string   // class thêm cho từng dòng, ví dụ làm mờ
+  allowDelete?: boolean               // mặc định là có nút Xóa
 }
 
 type FormState<T> = { mode: 'closed' } | { mode: 'new' } | { mode: 'edit'; row: T }
@@ -39,6 +49,9 @@ export default function ManagementPage<T extends { id: string }>({
   summary,
   notice,
   addLabel = 'Thêm',
+  formExtra,
+  rowClassName,
+  allowDelete = true,
 }: Props<T>) {
   const { rows, loading, error, setError, reload } = useCollection(repo)
   const confirm = useConfirm()
@@ -82,6 +95,8 @@ export default function ManagementPage<T extends { id: string }>({
     }
   }
 
+  const context: ManagementContext = { reload, setError, closeForm }
+
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -113,6 +128,8 @@ export default function ManagementPage<T extends { id: string }>({
         />
       )}
 
+      {form.mode === 'edit' && formExtra?.(form.row, context)}
+
       {summary && !loading && !error && rows.length > 0 && summary(rows)}
 
       {error && <p className="text-sm text-red-600">Lỗi: {error}</p>}
@@ -139,7 +156,7 @@ export default function ManagementPage<T extends { id: string }>({
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.id} className="border-t border-slate-100">
+                <tr key={row.id} className={`border-t border-slate-100 transition-opacity ${rowClassName?.(row) ?? ''}`}>
                   {columns.map((c) => (
                     <td key={c.label} className={`px-4 py-2 ${c.align === 'right' ? 'text-right' : ''}`}>
                       {c.render(row)}
@@ -153,13 +170,15 @@ export default function ManagementPage<T extends { id: string }>({
                     >
                       Sửa
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => remove(row)}
-                      className="rounded-md px-2 py-1 text-red-600 hover:bg-red-50"
-                    >
-                      Xóa
-                    </button>
+                    {allowDelete && (
+                      <button
+                        type="button"
+                        onClick={() => remove(row)}
+                        className="rounded-md px-2 py-1 text-red-600 hover:bg-red-50"
+                      >
+                        Xóa
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

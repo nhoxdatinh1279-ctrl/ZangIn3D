@@ -5,12 +5,16 @@ import ImageUploadField from './ImageUploadField'
 import PartsField, { parseParts } from './PartsField'
 import ItemsField from './ItemsField'
 
-export type FieldType = 'text' | 'number' | 'date' | 'select' | 'textarea' | 'lines' | 'images' | 'parts' | 'items' | 'bool'
+export type FieldType = 'text' | 'number' | 'date' | 'select' | 'textarea' | 'lines' | 'images' | 'parts' | 'items' | 'bool' | 'color'
+
+// Giá trị của lựa chọn "thêm mới" trong ô chọn. Chọn nó sẽ gọi onAddNew của ô đó.
+export const ADD_NEW_OPTION = '__add_new__'
 
 export type FieldDef<T> = {
   key: keyof T & string
   label: string
   type: FieldType
+  onAddNew?: () => Promise<string | null>  // trả về giá trị mới để chọn, hoặc null để giữ lựa chọn cũ
   required?: boolean
   min?: number
   step?: number
@@ -95,6 +99,16 @@ export default function RecordForm<T extends { id: string }>({
   const setValue = (key: string) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setValues((v) => ({ ...v, [key]: e.target.value }))
 
+  // Ô chọn có lựa chọn "thêm mới": mở hộp nhập, rồi chọn giá trị vừa tạo. Hủy thì giữ lựa chọn cũ.
+  const handleSelect = (f: FieldDef<T>) => async (e: ChangeEvent<HTMLSelectElement>) => {
+    if (f.onAddNew && e.target.value === ADD_NEW_OPTION) {
+      const created = await f.onAddNew()
+      if (created) setValues((v) => ({ ...v, [f.key]: created }))
+      return
+    }
+    setValues((v) => ({ ...v, [f.key]: e.target.value }))
+  }
+
   const confirm = useConfirm()
 
   const submit = async (e: FormEvent) => {
@@ -128,13 +142,61 @@ export default function RecordForm<T extends { id: string }>({
 
     if (f.type === 'select') {
       return (
-        <select id={id} className={inputClass} value={value} onChange={setValue(f.key)}>
+        <select id={id} className={inputClass} value={value} onChange={handleSelect(f)}>
           {f.options?.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
         </select>
+      )
+    }
+
+    if (f.type === 'color') {
+      const isHex = /^#[0-9a-f]{6}$/i.test(value)
+      return (
+        <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="color"
+            value={isHex ? value : '#000000'}
+            onChange={setValue(f.key)}
+            aria-label="Chọn màu"
+            className="h-10 w-14 cursor-pointer rounded-lg border border-slate-200 bg-white p-1"
+          />
+          <input
+            id={id}
+            type="text"
+            value={value}
+            onChange={setValue(f.key)}
+            placeholder="#RRGGBB"
+            maxLength={7}
+            className={`${inputClass} w-36 font-mono uppercase`}
+          />
+        </div>
+        {f.options && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Màu thông dụng">
+            {f.options.map((o) => {
+              const active = value.toLowerCase() === o.value.toLowerCase()
+              return (
+                <button
+                  key={o.value}
+                  type="button"
+                  title={o.label}
+                  aria-label={o.label}
+                  aria-pressed={active}
+                  onClick={() => setValues((v) => ({ ...v, [f.key]: o.value }))}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full transition hover:scale-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-sky/50 ${
+                    active ? 'ring-2 ring-brand-blue ring-offset-2' : ''
+                  }`}
+                >
+                  <span className="block h-6 w-6 rounded-full ring-1 ring-slate-300" style={{ background: o.value }} />
+                </button>
+              )
+            })}
+          </div>
+        )}
+        </div>
       )
     }
 
