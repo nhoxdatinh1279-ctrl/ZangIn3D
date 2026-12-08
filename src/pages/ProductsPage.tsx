@@ -20,6 +20,7 @@ const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')}đ`
 const buildFields = (
   categoryOptions: { value: string; label: string }[],
   onAddNew: () => Promise<string | null>,
+  suggestPrice: (input: Omit<Product, 'id'>) => number | null,
 ): FieldDef<Product>[] => [
   { key: 'name', label: 'Tên sản phẩm', type: 'text', required: true },
   {
@@ -36,6 +37,14 @@ const buildFields = (
   { key: 'packaging_cost', label: 'Bao bì (đ)', type: 'number', min: 0 },
   { key: 'waste_pct', label: 'Hao hụt (%)', type: 'number', min: 0 },
   { key: 'markup_pct', label: 'Lợi nhuận (%)', type: 'number', min: 0 },
+  {
+    key: 'sale_price',
+    label: 'Giá bán (đ), để trống nếu chưa định giá',
+    type: 'number',
+    min: 0,
+    optional: true,
+    suggest: suggestPrice,
+  },
   { key: 'dimensions', label: 'Kích thước hiển thị', type: 'text', placeholder: 'Ví dụ: khoảng 4 × 3 cm' },
   { key: 'model_file_url', label: 'Link file 3D', type: 'text', placeholder: 'https://...' },
   { key: 'description', label: 'Giới thiệu (cho khách xem)', type: 'textarea', full: true },
@@ -105,17 +114,24 @@ export default function ProductsPage() {
     setAskingCategory(null)
   }
 
+  // Giá nhựa trung bình trên mỗi gram, tính theo từng loại nhựa trong kho.
+  const pricePerGram = useMemo(() => pricePerGramByMaterial(spools.rows), [spools.rows])
+
+  // Gợi ý giá bán theo công thức. Người dùng vẫn nhập giá bán thật.
+  const suggestPrice = useCallback(
+    (input: Omit<Product, 'id'>) => calcBreakdown(input, pricePerGram)?.price ?? null,
+    [pricePerGram],
+  )
+
   const fields = useMemo(
     () =>
       buildFields(
         categories.rows.map((c) => ({ value: c.value, label: c.label })),
         askNewCategory,
+        suggestPrice,
       ),
-    [categories.rows, askNewCategory],
+    [categories.rows, askNewCategory, suggestPrice],
   )
-
-  // Giá nhựa trung bình trên mỗi gram, tính theo từng loại nhựa trong kho.
-  const pricePerGram = useMemo(() => pricePerGramByMaterial(spools.rows), [spools.rows])
 
   // Giới hạn số sản phẩm được ghim. Không tính sản phẩm đang sửa.
   const featuredLimit = (input: Omit<Product, 'id'>): string | null => {
@@ -282,9 +298,11 @@ export default function ProductsPage() {
                         </td>
                         <td className="px-4 py-2 text-right">{b ? formatVnd(b.cost) : '—'}</td>
                         <td className="px-4 py-2 text-right font-semibold text-brand-blue">
-                          {b ? formatVnd(b.price) : '—'}
+                          {p.sale_price != null ? formatVnd(p.sale_price) : <NoSalePrice />}
                         </td>
-                        <td className="px-4 py-2 text-right text-emerald-700">{b ? formatVnd(b.profit) : '—'}</td>
+                        <td className="px-4 py-2 text-right text-emerald-700">
+                          {b && p.sale_price != null ? formatVnd(p.sale_price - b.cost) : '—'}
+                        </td>
                         <td className="px-4 py-2 text-center">
                           <FeaturedSwitch on={p.featured} onToggle={() => toggleFeatured(p)} />
                         </td>
@@ -344,13 +362,16 @@ export default function ProductsPage() {
                       <div className="text-xs text-slate-500">
                         {materialsLabel(p)} · {totalGrams(p)} g
                       </div>
-                      {b ? (
+                      {!b && <MissingMaterial parts={p.parts} pricePerGram={pricePerGram} />}
+                      {p.sale_price != null ? (
                         <div className="mt-2 flex items-baseline gap-3">
-                          <span className="font-display text-lg text-brand-blue">{formatVnd(b.price)}</span>
-                          <span className="text-xs text-emerald-700">lãi {formatVnd(b.profit)}</span>
+                          <span className="font-display text-lg text-brand-blue">{formatVnd(p.sale_price)}</span>
+                          {b && <span className="text-xs text-emerald-700">lãi {formatVnd(p.sale_price - b.cost)}</span>}
                         </div>
                       ) : (
-                        <MissingMaterial parts={p.parts} pricePerGram={pricePerGram} />
+                        <div className="mt-2">
+                          <NoSalePrice />
+                        </div>
                       )}
                     </div>
                   </div>
@@ -399,10 +420,16 @@ export default function ProductsPage() {
       )}
 
       <p className="text-xs text-slate-500">
-        Giá bán = giá vốn × (1 + % lợi nhuận), làm tròn lên 1.000đ. Mỗi loại nhựa tính theo giá trung bình trong kho filament.
+        Giá vốn do app tính: nhựa theo giá trung bình trong kho filament, cộng điện, công, bao bì và hao hụt. Giá bán do bạn nhập.
+        Ô gợi ý trong form theo công thức giá vốn × (1 + % lợi nhuận), làm tròn lên 1.000đ.
       </p>
     </section>
   )
+}
+
+// Hiện khi sản phẩm chưa có giá bán.
+function NoSalePrice() {
+  return <span className="text-xs font-normal text-slate-400">chưa nhập</span>
 }
 
 function Thumb({ src, alt }: { src?: string; alt: string }) {

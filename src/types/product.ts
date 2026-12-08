@@ -19,5 +19,6 @@ export type Product = {
   labor_minutes: number   // nhân công (phút) cho một sản phẩm
   packaging_cost: number  // bao bì, đồng
   waste_pct: number       // hao hụt (%)
-  markup_pct: number      // lợi nhuận (%) trên giá vốn, cách A
+  markup_pct: number      // lợi nhuận (%) trên giá vốn, cách A, dùng cho ô gợi ý giá bán
+  sale_price?: number | null  // giá bán do người dùng nhập. Trống thì chưa có giá bán
 }

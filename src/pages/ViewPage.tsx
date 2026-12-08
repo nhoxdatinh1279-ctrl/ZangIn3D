@@ -1,14 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import ProductSpotlight from '../components/ProductSpotlight'
 import SegmentedControl from '../components/SegmentedControl'
 import ShowcaseCard from '../components/ShowcaseCard'
 import { useCollection } from '../hooks/useCollection'
 import { categoryRepo } from '../lib/categoryRepo'
 import { MAX_FEATURED } from '../config/showcase'
-import { loadSpools } from '../lib/filamentRepo'
 import { productRepo } from '../lib/productRepo'
-import { calcBreakdown, pricePerGramByMaterial } from '../lib/pricing'
-import type { Spool } from '../types/filament'
 import type { Product } from '../types/product'
 
 const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')}đ`
@@ -16,7 +13,6 @@ const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')}đ`
 // Trang trưng bày cho khách xem. Chỉ hiển thị ảnh, giá bán và thông tin sản phẩm, không hiện chi phí nội bộ.
 export default function ViewPage() {
   const [products, setProducts] = useState<Product[]>([])
-  const [spools, setSpools] = useState<Spool[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<string>('all')
@@ -24,16 +20,12 @@ export default function ViewPage() {
   const categories = useCollection(categoryRepo)
 
   useEffect(() => {
-    Promise.all([productRepo.list(), loadSpools().catch(() => [] as Spool[])])
-      .then(([p, s]) => {
-        setProducts(p)
-        setSpools(s)
-      })
+    productRepo
+      .list()
+      .then(setProducts)
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false))
   }, [])
-
-  const pricePerGram = useMemo(() => pricePerGramByMaterial(spools), [spools])
 
   // Tab Tất cả chỉ hiện các sản phẩm được ghim. Danh mục hiện toàn bộ sản phẩm thuộc danh mục đó.
   const visible =
@@ -41,10 +33,7 @@ export default function ViewPage() {
       ? products.filter((p) => p.featured).slice(0, MAX_FEATURED)
       : products.filter((p) => p.category === filter)
 
-  const priceOf = (p: Product) => {
-    const b = calcBreakdown(p, pricePerGram)
-    return b ? formatVnd(b.price) : 'Liên hệ'
-  }
+  const priceOf = (p: Product) => (p.sale_price != null ? formatVnd(p.sale_price) : 'Liên hệ')
 
   const filterOptions = [
     { value: 'all', label: 'Tất cả' },

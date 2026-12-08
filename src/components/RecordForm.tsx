@@ -21,6 +21,9 @@ export type FieldDef<T> = {
   options?: { value: string; label: string }[]
   full?: boolean        // chiếm cả hàng trên màn hình rộng
   placeholder?: string
+  optional?: boolean    // ô số để trống thì lưu null, không lưu 0
+  // Gợi ý giá trị, hiện phía trên ô nhập. Bấm "Dùng gợi ý" sẽ điền giá trị đó vào ô.
+  suggest?: (input: Omit<T, 'id'>) => number | null
 }
 
 type Values = Record<string, string>
@@ -43,7 +46,7 @@ function fromValues<T>(fields: FieldDef<T>[], values: Values): Omit<T, 'id'> {
   const out: Record<string, unknown> = {}
   for (const f of fields) {
     const raw = (values[f.key] ?? '').trim()
-    if (f.type === 'number') out[f.key] = raw === '' ? 0 : Number(raw)
+    if (f.type === 'number') out[f.key] = raw === '' ? (f.optional ? null : 0) : Number(raw)
     else if (f.type === 'bool') out[f.key] = raw === 'true'
     else if (f.type === 'parts' || f.type === 'items') out[f.key] = parseParts(raw)
     else if (f.type === 'lines' || f.type === 'images') out[f.key] = raw.split('\n').map((s) => s.trim()).filter(Boolean)
@@ -68,6 +71,29 @@ function validateValues<T>(fields: FieldDef<T>[], values: Values): string | null
 
 const inputClass =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-brand-sky focus:outline-none focus:ring-4 focus:ring-brand-sky/20'
+
+const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')}đ`
+
+// Ô gợi ý nằm phía trên ô nhập. Chưa đủ dữ liệu thì báo, không điền gì.
+function Suggestion({ value, onUse }: { value: number | null; onUse: (n: number) => void }) {
+  if (value === null) {
+    return <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">Gợi ý: chưa đủ dữ liệu kho để tính.</p>
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-sky/10 px-3 py-2 text-xs text-slate-700">
+      <span>
+        Gợi ý theo công thức: <strong className="text-sm text-brand-blue">{formatVnd(value)}</strong>
+      </span>
+      <button
+        type="button"
+        onClick={() => onUse(value)}
+        className="rounded-full bg-white px-3 py-1 font-semibold text-brand-blue ring-1 ring-brand-blue/30 transition hover:bg-brand-blue hover:text-white"
+      >
+        Dùng gợi ý
+      </button>
+    </div>
+  )
+}
 
 type Props<T extends { id: string }> = {
   title: string
@@ -285,6 +311,12 @@ export default function RecordForm<T extends { id: string }>({
               {f.label}
               {f.required && ' *'}
             </label>
+            {f.suggest && (
+              <Suggestion
+                value={f.suggest(fromValues(fields, values))}
+                onUse={(n) => setValues((v) => ({ ...v, [f.key]: String(n) }))}
+              />
+            )}
             {renderInput(f)}
           </div>
         ))}

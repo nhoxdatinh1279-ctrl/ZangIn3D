@@ -4,10 +4,8 @@ import { Link, useParams } from 'react-router-dom'
 import Gallery from '../components/Gallery'
 import Lightbox from '../components/Lightbox'
 import SegmentedControl from '../components/SegmentedControl'
-import { loadSpools } from '../lib/filamentRepo'
 import { productRepo } from '../lib/productRepo'
-import { calcBreakdown, materialsLabel, pricePerGramByMaterial, totalGrams } from '../lib/pricing'
-import type { Spool } from '../types/filament'
+import { materialsLabel, totalGrams } from '../lib/pricing'
 import type { Product } from '../types/product'
 
 const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')}đ`
@@ -25,18 +23,15 @@ type LightboxState = {
 export default function ProductDetailPage() {
   const { id } = useParams()
   const [products, setProducts] = useState<Product[]>([])
-  const [spools, setSpools] = useState<Spool[]>([])
   const [loading, setLoading] = useState(true)
   const [view, setView] = useState<ImageView>('photo')
   const [lightbox, setLightbox] = useState<LightboxState | null>(null)
   const closeLightbox = useCallback(() => setLightbox(null), [])
 
   useEffect(() => {
-    Promise.all([productRepo.list(), loadSpools().catch(() => [] as Spool[])])
-      .then(([p, s]) => {
-        setProducts(p)
-        setSpools(s)
-      })
+    productRepo
+      .list()
+      .then(setProducts)
       .catch(() => setProducts([]))
       .finally(() => setLoading(false))
   }, [])
@@ -46,10 +41,9 @@ export default function ProductDetailPage() {
   const priceText = useMemo(() => {
     if (!product) return ''
     if (loading) return '…'
-    const b = calcBreakdown(product, pricePerGramByMaterial(spools))
-    if (!b) return 'Liên hệ để báo giá'
-    return formatVnd(b.price)
-  }, [product, spools, loading])
+    if (product.sale_price == null) return 'Liên hệ để báo giá'
+    return formatVnd(product.sale_price)
+  }, [product, loading])
 
   if (!product && loading) {
     return <section className="py-16 text-center text-slate-500">Đang tải...</section>
