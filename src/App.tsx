@@ -1,6 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactElement } from 'react'
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { supabaseConfigured } from './lib/supabase'
+import { readAdminSession, writeAdminSession } from './lib/adminSession'
+import AdminLoginDialog from './components/AdminLoginDialog'
 import Footer from './components/Footer'
 import Mascot from './components/Mascot'
 import CalculatorPage from './pages/CalculatorPage'
@@ -31,12 +34,38 @@ const navItems = [
 ]
 
 export default function App() {
+  const [isAdmin, setIsAdmin] = useState(readAdminSession)
+  const [askingPassword, setAskingPassword] = useState(false)
+
+  const unlock = useCallback(() => {
+    writeAdminSession(true)
+    setIsAdmin(true)
+    setAskingPassword(false)
+  }, [])
+
+  const lock = useCallback(() => {
+    writeAdminSession(false)
+    setIsAdmin(false)
+  }, [])
+
+  const cancelPassword = useCallback(() => setAskingPassword(false), [])
+
+  // Trang quản trị: khách bị đưa về View.
+  const adminOnly = (element: ReactElement) => (isAdmin ? element : <Navigate to="/view" replace />)
+
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="bg-brand-blue text-white">
+      <header className="footer-shimmer text-white">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 md:flex-row md:items-center md:justify-between">
-          <img src="/logo.png" alt="Zang In 3D" className="h-14 w-auto" />
-          <NavMenu />
+          {/* Logo bay nhẹ lên xuống, dùng chung hiệu ứng với thẻ QR ở footer */}
+          <img src="/logo.png" alt="Zang In 3D" className="footer-float h-14 w-auto" />
+          <NavMenu
+            // Khách không đăng nhập không thấy mục nào, chỉ có nút Admin.
+            items={isAdmin ? navItems : []}
+            isAdmin={isAdmin}
+            onAdminClick={() => setAskingPassword(true)}
+            onLock={lock}
+          />
         </div>
       </header>
 
@@ -48,34 +77,43 @@ export default function App() {
         )}
 
         <Routes>
-          <Route path="/" element={<DashboardPage />} />
-          <Route path="/cong-viec" element={<TasksPage />} />
           <Route path="/view" element={<ViewPage />} />
-          <Route path="/kho" element={<FilamentPage />} />
-          <Route path="/may-in" element={<PrintersPage />} />
-          <Route path="/san-pham" element={<ProductsPage />} />
-          <Route path="/danh-muc" element={<CategoriesPage />} />
-          <Route path="/may-tinh" element={<CalculatorPage />} />
-          <Route path="/san-pham/:id" element={<ProductDetailPage />} />
-          <Route path="/thu-chi" element={<TransactionsPage />} />
-          <Route path="/khach-hang" element={<CustomersPage />} />
-          <Route path="/catalog" element={<PlaceholderPage title="Catalog sản phẩm" />} />
-          <Route path="*" element={<PlaceholderPage title="Không tìm thấy trang" />} />
+          <Route path="/" element={adminOnly(<DashboardPage />)} />
+          <Route path="/cong-viec" element={adminOnly(<TasksPage />)} />
+          <Route path="/kho" element={adminOnly(<FilamentPage />)} />
+          <Route path="/may-in" element={adminOnly(<PrintersPage />)} />
+          <Route path="/san-pham" element={adminOnly(<ProductsPage />)} />
+          <Route path="/danh-muc" element={adminOnly(<CategoriesPage />)} />
+          <Route path="/may-tinh" element={adminOnly(<CalculatorPage />)} />
+          <Route path="/san-pham/:id" element={adminOnly(<ProductDetailPage />)} />
+          <Route path="/thu-chi" element={adminOnly(<TransactionsPage />)} />
+          <Route path="/khach-hang" element={adminOnly(<CustomersPage />)} />
+          <Route path="/catalog" element={adminOnly(<PlaceholderPage title="Catalog sản phẩm" />)} />
+          <Route path="*" element={adminOnly(<PlaceholderPage title="Không tìm thấy trang" />)} />
         </Routes>
       </main>
 
       <Footer />
 
       <Mascot />
+
+      {askingPassword && <AdminLoginDialog onSuccess={unlock} onCancel={cancelPassword} />}
     </div>
   )
 }
 
 type Indicator = { top: number; left: number; width: number; height: number }
 
+type NavMenuProps = {
+  items: { to: string; label: string }[]
+  isAdmin: boolean
+  onAdminClick: () => void
+  onLock: () => void
+}
+
 // Thanh menu có một viên trắng trượt đến mục đang chọn. Viên trắng bật nhẹ khi đến nơi.
 // Vị trí đo theo mục đang chọn, nên vẫn đúng khi menu xuống dòng trên điện thoại.
-function NavMenu() {
+function NavMenu({ items, isAdmin, onAdminClick, onLock }: NavMenuProps) {
   const navRef = useRef<HTMLElement>(null)
   const { pathname } = useLocation()
   const [indicator, setIndicator] = useState<Indicator | null>(null)
@@ -101,7 +139,10 @@ function NavMenu() {
     measure()
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
-  }, [pathname])
+  }, [pathname, isAdmin])
+
+  const itemClass =
+    'relative z-10 shrink-0 rounded-md px-2.5 py-1.5 text-sm transition-[color,background-color,transform] duration-200 active:scale-95 motion-reduce:transition-none md:px-3'
 
   return (
     <nav
@@ -121,20 +162,27 @@ function NavMenu() {
         />
       )}
 
-      {navItems.map((item) => (
+      {items.map((item) => (
         <NavLink
           key={item.to}
           to={item.to}
           end={item.to === '/'}
           className={({ isActive }) =>
-            `relative z-10 shrink-0 rounded-md px-2.5 py-1.5 text-sm transition-[color,background-color,transform] duration-200 active:scale-95 motion-reduce:transition-none md:px-3 ${
-              isActive ? 'font-semibold text-brand-blue' : 'hover:bg-white/15'
-            }`
+            `${itemClass} ${isActive ? 'font-semibold text-brand-blue' : 'hover:bg-white/15'}`
           }
         >
           {item.label}
         </NavLink>
       ))}
+
+      {/* Nút cuối menu: mở khu quản trị, hoặc khóa lại khi đang mở */}
+      <button
+        type="button"
+        onClick={isAdmin ? onLock : onAdminClick}
+        className={`${itemClass} ring-1 ring-white/40 hover:bg-white/15`}
+      >
+        {isAdmin ? 'Khóa' : 'Admin'}
+      </button>
     </nav>
   )
 }
