@@ -9,6 +9,7 @@ import { useCollection } from '../hooks/useCollection'
 import { spoolRepo } from '../lib/filamentRepo'
 import { categoryRepo, slugify } from '../lib/categoryRepo'
 import { productRepo } from '../lib/productRepo'
+import { materialList, normalizeMaterial } from '../lib/materials'
 import { calcBreakdown, materialsLabel, pricePerGramByMaterial, totalGrams } from '../lib/pricing'
 import type { CostBreakdown } from '../lib/pricing'
 import { supabaseConfigured } from '../lib/supabase'
@@ -21,6 +22,7 @@ const buildFields = (
   categoryOptions: { value: string; label: string }[],
   onAddNew: () => Promise<string | null>,
   suggestPrice: (input: Omit<Product, 'id'>) => number | null,
+  materials: string[],
 ): FieldDef<Product>[] => [
   { key: 'name', label: 'Tên sản phẩm', type: 'text', required: true },
   {
@@ -32,7 +34,14 @@ const buildFields = (
     onAddNew,
   },
   { key: 'featured', label: `Ghim ở tab Tất cả (tối đa ${MAX_FEATURED} sản phẩm)`, type: 'bool', full: true },
-  { key: 'parts', label: 'Loại nhựa, số gram và giờ in (mỗi loại một dòng)', type: 'parts', required: true, full: true },
+  {
+    key: 'parts',
+    label: 'Loại nhựa, số gram và giờ in (mỗi loại một dòng)',
+    type: 'parts',
+    required: true,
+    full: true,
+    options: materials.map((m) => ({ value: m, label: m })),
+  },
   { key: 'labor_minutes', label: 'Nhân công (phút)', type: 'number', min: 0 },
   { key: 'packaging_cost', label: 'Bao bì (đ)', type: 'number', min: 0 },
   { key: 'waste_pct', label: 'Hao hụt (%)', type: 'number', min: 0 },
@@ -123,14 +132,18 @@ export default function ProductsPage() {
     [pricePerGram],
   )
 
+  // Loại nhựa để chọn trong sản phẩm: lấy theo kho, để loại mới thêm ở kho cũng dùng được ở đây.
+  const materials = useMemo(() => materialList(spools.rows.map((s) => s.material)), [spools.rows])
+
   const fields = useMemo(
     () =>
       buildFields(
         categories.rows.map((c) => ({ value: c.value, label: c.label })),
         askNewCategory,
         suggestPrice,
+        materials,
       ),
-    [categories.rows, askNewCategory, suggestPrice],
+    [categories.rows, askNewCategory, suggestPrice, materials],
   )
 
   // Giới hạn số sản phẩm được ghim. Không tính sản phẩm đang sửa.
@@ -445,7 +458,7 @@ function Thumb({ src, alt }: { src?: string; alt: string }) {
 
 // Gợi ý khi kho chưa có cuộn của một loại nhựa, kèm liên kết tới trang Kho.
 function MissingMaterial({ parts, pricePerGram }: { parts: Product['parts']; pricePerGram: Map<string, number> }) {
-  const missing = [...new Set(parts.map((p) => p.material).filter((m) => !pricePerGram.has(m)))]
+  const missing = [...new Set(parts.map((p) => p.material).filter((m) => !pricePerGram.has(normalizeMaterial(m))))]
   return (
     <p className="mt-1 text-xs text-red-600">
       Thiếu giá {missing.join(', ')}.{' '}

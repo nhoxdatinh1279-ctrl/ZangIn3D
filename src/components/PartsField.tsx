@@ -1,7 +1,5 @@
 import type { ProductPart } from '../types/product'
 
-export const MATERIAL_CHOICES = ['PLA', 'PETG', 'ABS', 'TPU', 'ASA']
-
 // Đọc chuỗi JSON từ form thành danh sách loại nhựa. Chuỗi lỗi thì trả về danh sách rỗng.
 export function parseParts(raw: string): ProductPart[] {
   try {
@@ -15,11 +13,12 @@ export function parseParts(raw: string): ProductPart[] {
 type Props = {
   id: string
   value: string            // JSON của danh sách loại nhựa
+  options: string[]        // các loại nhựa có thể chọn, lấy từ kho và danh sách thông dụng
   onChange: (value: string) => void
 }
 
 // Danh sách các loại nhựa của một sản phẩm. Mỗi dòng: loại nhựa, số gram, số giờ in.
-export default function PartsField({ id, value, onChange }: Props) {
+export default function PartsField({ id, value, options, onChange }: Props) {
   const parts = parseParts(value)
 
   const write = (next: ProductPart[]) => onChange(JSON.stringify(next))
@@ -43,7 +42,8 @@ export default function PartsField({ id, value, onChange }: Props) {
               onChange={(e) => patch(i, { material: e.target.value })}
               className={`${inputClass} text-ink`}
             >
-              {MATERIAL_CHOICES.map((m) => (
+              {/* Giữ loại nhựa cũ của dòng này dù nó đã bị xóa khỏi kho */}
+              {[...new Set([...options, part.material])].map((m) => (
                 <option key={m} value={m}>
                   {m}
                 </option>

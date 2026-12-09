@@ -4,6 +4,7 @@ import PartsField, { parseParts } from '../components/PartsField'
 import { COST_SETTINGS } from '../config/costSettings'
 import { useCollection } from '../hooks/useCollection'
 import { spoolRepo } from '../lib/filamentRepo'
+import { materialList, normalizeMaterial } from '../lib/materials'
 import { calcBreakdown, pricePerGramByMaterial } from '../lib/pricing'
 
 const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')}đ`
@@ -25,7 +26,8 @@ export default function CalculatorPage() {
 
   const parts = parseParts(partsJson)
   const pricePerGram = useMemo(() => pricePerGramByMaterial(spools.rows), [spools.rows])
-  const missing = [...new Set(parts.map((p) => p.material).filter((m) => !pricePerGram.has(m)))]
+  const materials = useMemo(() => materialList(spools.rows.map((s) => s.material)), [spools.rows])
+  const missing = [...new Set(parts.map((p) => p.material).filter((m) => !pricePerGram.has(normalizeMaterial(m))))]
 
   const b = calcBreakdown(
     { parts, labor_minutes: laborMinutes, packaging_cost: packaging, waste_pct: wastePct, markup_pct: markupPct },
@@ -48,7 +50,7 @@ export default function CalculatorPage() {
         <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
           <div className="space-y-2">
             <h2 className="font-semibold text-slate-700">Nhựa và thời gian in</h2>
-            <PartsField id="calc-parts" value={partsJson} onChange={setPartsJson} />
+            <PartsField id="calc-parts" value={partsJson} options={materials} onChange={setPartsJson} />
           </div>
 
           <div className="grid grid-cols-2 gap-4">

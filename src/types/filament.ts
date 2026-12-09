@@ -3,6 +3,7 @@ export type Spool = {
   brand: string
   material: string
   color: string               // mã màu hex, ví dụ #1F5FBF
+  color_name?: string         // tên màu, ví dụ "Xanh dương". Trống thì chỉ hiện mã hex
   net_weight_g: number
   remaining_g: number
   purchase_price: number

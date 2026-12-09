@@ -1,4 +1,5 @@
 import { COST_SETTINGS } from '../config/costSettings'
+import { normalizeMaterial } from './materials'
 import type { Spool } from '../types/filament'
 import type { Product } from '../types/product'
 
@@ -20,9 +21,10 @@ export function pricePerGramByMaterial(spools: Spool[]): Map<string, number> {
   const groups = new Map<string, number[]>()
   for (const s of spools) {
     if (s.net_weight_g <= 0) continue
-    const list = groups.get(s.material) ?? []
+    const key = normalizeMaterial(s.material)
+    const list = groups.get(key) ?? []
     list.push(s.purchase_price / s.net_weight_g)
-    groups.set(s.material, list)
+    groups.set(key, list)
   }
   const result = new Map<string, number>()
   for (const [material, values] of groups) {
@@ -46,7 +48,7 @@ export function calcBreakdown(p: CostInput, pricePerGram: Map<string, number>): 
   let electricity = 0
 
   for (const part of p.parts) {
-    const perGram = pricePerGram.get(part.material)
+    const perGram = pricePerGram.get(normalizeMaterial(part.material))
     if (perGram === undefined) return null
     material += part.grams * perGram
     electricity += COST_SETTINGS.printerKw * part.print_hours * COST_SETTINGS.electricityVndPerKwh

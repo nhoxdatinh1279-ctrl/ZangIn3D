@@ -9,30 +9,31 @@ import { COMMON_BRANDS } from '../config/brands'
 import { COMMON_FILAMENT_COLORS } from '../config/colors'
 import { useCollection } from '../hooks/useCollection'
 import { spoolRepo } from '../lib/filamentRepo'
+import { materialList, normalizeMaterial } from '../lib/materials'
 import { supabaseConfigured } from '../lib/supabase'
 import type { Spool } from '../types/filament'
 
 // Ngưỡng cảnh báo sắp hết (gram). Đặt theo yêu cầu F3, có thể đưa vào cài đặt sau.
 const LOW_STOCK_G = 100
 
-// Các loại nhựa khớp với cách tính giá nhựa trong pricing.ts.
-const MATERIAL_OPTIONS = ['PLA', 'PETG', 'ABS', 'TPU', 'ASA'].map((m) => ({ value: m, label: m }))
-
-// Màu đã chọn bằng bảng màu (mã hex) hiện thành ô màu kèm mã. Dữ liệu cũ dạng tên màu thì hiện bằng chữ.
-function ColorCell({ value }: { value: string }) {
+// Ô màu: ô tròn theo mã hex, kèm tên màu nếu có. Dữ liệu cũ dạng tên màu thì hiện bằng chữ.
+function ColorCell({ value, name }: { value: string; name?: string }) {
   if (!/^#[0-9a-f]{6}$/i.test(value)) return <span>{value}</span>
   return (
     <span className="inline-flex items-center gap-2">
       <span className="h-4 w-4 rounded-full ring-1 ring-slate-300" style={{ background: value }} aria-hidden="true" />
+      {name && <span>{name}</span>}
       <code className="text-xs text-slate-600">{value}</code>
     </span>
   )
 }
 
-// Ô thương hiệu chọn từ danh sách, có lựa chọn "+ Thêm thương hiệu" mở hộp nhập.
+// Ô thương hiệu và loại nhựa chọn từ danh sách, có lựa chọn "+ Thêm..." mở hộp nhập.
 const buildFields = (
   brandOptions: { value: string; label: string }[],
   onAddNewBrand: () => Promise<string | null>,
+  materialOptions: string[],
+  onAddNewMaterial: () => Promise<string | null>,
 ): FieldDef<Spool>[] => [
   {
     key: 'brand',
@@ -42,8 +43,19 @@ const buildFields = (
     options: [...brandOptions, { value: ADD_NEW_OPTION, label: '+ Thêm thương hiệu' }],
     onAddNew: onAddNewBrand,
   },
-  { key: 'material', label: 'Loại nhựa', type: 'select', required: true, options: MATERIAL_OPTIONS },
+  {
+    key: 'material',
+    label: 'Loại nhựa',
+    type: 'select',
+    required: true,
+    options: [
+      ...materialOptions.map((m) => ({ value: m, label: m })),
+      { value: ADD_NEW_OPTION, label: '+ Thêm loại nhựa' },
+    ],
+    onAddNew: onAddNewMaterial,
+  },
   { key: 'color', label: 'Màu', type: 'color', required: true, options: COMMON_FILAMENT_COLORS },
+  { key: 'color_name', label: 'Tên màu', type: 'text', placeholder: 'Ví dụ: Đen, Xanh dương' },
   { key: 'net_weight_g', label: 'Khối lượng cuộn (g)', type: 'number', required: true, min: 1 },
   { key: 'remaining_g', label: 'Còn lại (g)', type: 'number', required: true, min: 0 },
   { key: 'purchase_price', label: 'Giá nhập (đ)', type: 'number', required: true, min: 0 },
@@ -155,7 +167,30 @@ export default function FilamentPage() {
       .map((name) => ({ value: name, label: name }))
   }, [spools.rows, extraBrands])
 
-  const fields = useMemo(() => buildFields(brandOptions, askNewBrand), [brandOptions, askNewBrand])
+  // Loại nhựa: thông dụng, đã có trong kho, và vừa thêm (giữ đến khi tải lại trang, như thương hiệu).
+  const [extraMaterials, setExtraMaterials] = useState<string[]>([])
+  const [askingMaterial, setAskingMaterial] = useState<{ resolve: (value: string | null) => void } | null>(null)
+  const [materialFilter, setMaterialFilter] = useState('all')
+
+  const askNewMaterial = useCallback(() => new Promise<string | null>((resolve) => setAskingMaterial({ resolve })), [])
+
+  const materialOptions = useMemo(
+    () => materialList([...extraMaterials, ...spools.rows.map((s) => s.material)]),
+    [spools.rows, extraMaterials],
+  )
+
+  // Bộ lọc chỉ hiện các loại đang có cuộn trong kho.
+  const filterOptions = useMemo(() => {
+    const inStock = [...new Set(spools.rows.map((s) => normalizeMaterial(s.material)))]
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b, 'vi'))
+    return [{ value: 'all', label: 'Tất cả' }, ...inStock.map((m) => ({ value: m, label: m }))]
+  }, [spools.rows])
+
+  const fields = useMemo(
+    () => buildFields(brandOptions, askNewBrand, materialOptions, askNewMaterial),
+    [brandOptions, askNewBrand, materialOptions, askNewMaterial],
+  )
 
   return (
     <>
@@ -166,6 +201,13 @@ export default function FilamentPage() {
         emptyInput={emptyInput}
         addLabel="Thêm cuộn"
         allowDelete={false}
+        filter={{
+          label: 'Lọc theo loại',
+          options: filterOptions,
+          value: materialFilter,
+          onChange: setMaterialFilter,
+          match: (s, value) => value === 'all' || normalizeMaterial(s.material) === value,
+        }}
         rowClassName={(s) => (s.remaining_g === 0 ? 'opacity-50 bg-slate-50' : '')}
         formExtra={(s, ctx) => <SpoolActions row={s} ctx={ctx} />}
         notice={
@@ -182,10 +224,10 @@ export default function FilamentPage() {
               : null
             : 'Mã màu phải có dạng #RRGGBB, ví dụ #1F5FBF.'
         }
-        rowLabel={(s) => `${s.material} ${s.color} (${s.brand})`}
+        rowLabel={(s) => `${s.material} ${s.color_name || s.color} (${s.brand})`}
         columns={[
           { label: 'Loại', render: (s) => s.material },
-          { label: 'Màu', render: (s) => <ColorCell value={s.color} /> },
+          { label: 'Màu', render: (s) => <ColorCell value={s.color} name={s.color_name} /> },
           { label: 'Thương hiệu', render: (s) => s.brand },
           {
             label: 'Còn lại (g)',
@@ -223,6 +265,24 @@ export default function FilamentPage() {
           onCancel={() => {
             askingBrand.resolve(null)
             setAskingBrand(null)
+          }}
+        />
+      )}
+
+      {askingMaterial && (
+        <TextPrompt
+          title="Thêm loại nhựa"
+          label="Tên loại nhựa, ví dụ PC hoặc Nylon"
+          confirmLabel="Thêm"
+          onConfirm={async (name) => {
+            const value = normalizeMaterial(name)
+            setExtraMaterials((prev) => (prev.includes(value) ? prev : [...prev, value]))
+            askingMaterial.resolve(value)
+            setAskingMaterial(null)
+          }}
+          onCancel={() => {
+            askingMaterial.resolve(null)
+            setAskingMaterial(null)
           }}
         />
       )}

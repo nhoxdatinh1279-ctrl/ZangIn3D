@@ -257,6 +257,7 @@ export default function RecordForm<T extends { id: string }>({
         <PartsField
           id={id}
           value={value}
+          options={(f.options ?? []).map((o) => o.value)}
           onChange={(v) => setValues((prev) => ({ ...prev, [f.key]: v }))}
         />
       )

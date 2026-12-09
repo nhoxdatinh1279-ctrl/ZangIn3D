@@ -5,11 +5,21 @@ import { useCollection } from '../hooks/useCollection'
 import { useConfirm } from './ConfirmDialog'
 import RecordForm from './RecordForm'
 import type { FieldDef } from './RecordForm'
+import SegmentedControl from './SegmentedControl'
 
 export type Column<T> = {
   label: string
   render: (row: T) => ReactNode
   align?: 'right'
+}
+
+// Bộ lọc các dòng trong bảng. match trả về true nếu dòng khớp giá trị đang chọn.
+export type RowFilter<T> = {
+  label: string
+  options: { value: string; label: string }[]
+  value: string
+  onChange: (value: string) => void
+  match: (row: T, value: string) => boolean
 }
 
 // Các hàm mà nút riêng của một dòng có thể dùng để tải lại danh sách hoặc báo lỗi.
@@ -33,6 +43,7 @@ type Props<T extends { id: string }> = {
   formExtra?: (row: T, ctx: ManagementContext) => ReactNode    // nội dung thêm dưới form sửa, ví dụ nút thao tác
   rowClassName?: (row: T) => string   // class thêm cho từng dòng, ví dụ làm mờ
   allowDelete?: boolean               // mặc định là có nút Xóa
+  filter?: RowFilter<T>               // bộ lọc phía trên bảng
 }
 
 type FormState<T> = { mode: 'closed' } | { mode: 'new' } | { mode: 'edit'; row: T }
@@ -52,6 +63,7 @@ export default function ManagementPage<T extends { id: string }>({
   formExtra,
   rowClassName,
   allowDelete = true,
+  filter,
 }: Props<T>) {
   const { rows, loading, error, setError, reload } = useCollection(repo)
   const confirm = useConfirm()
@@ -97,6 +109,8 @@ export default function ManagementPage<T extends { id: string }>({
 
   const context: ManagementContext = { reload, setError, closeForm }
 
+  const shownRows = filter ? rows.filter((row) => filter.match(row, filter.value)) : rows
+
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -141,6 +155,10 @@ export default function ManagementPage<T extends { id: string }>({
         </p>
       )}
 
+      {rows.length > 0 && filter && (
+        <SegmentedControl label={filter.label} options={filter.options} value={filter.value} onChange={filter.onChange} />
+      )}
+
       {rows.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="min-w-full text-sm">
@@ -155,7 +173,14 @@ export default function ManagementPage<T extends { id: string }>({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {shownRows.length === 0 && (
+                <tr>
+                  <td colSpan={columns.length + 1} className="px-4 py-6 text-center text-slate-500">
+                    Không có mục nào khớp bộ lọc.
+                  </td>
+                </tr>
+              )}
+              {shownRows.map((row) => (
                 <tr key={row.id} className={`border-t border-slate-100 transition-opacity ${rowClassName?.(row) ?? ''}`}>
                   {columns.map((c) => (
                     <td key={c.label} className={`px-4 py-2 ${c.align === 'right' ? 'text-right' : ''}`}>
