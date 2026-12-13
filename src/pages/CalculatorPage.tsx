@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useConfirm } from '../components/ConfirmDialog'
 import PartsField, { parseParts } from '../components/PartsField'
 import { COST_SETTINGS } from '../config/costSettings'
 import { useCollection } from '../hooks/useCollection'
@@ -11,18 +12,72 @@ const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')}đ`
 
 const DEFAULT_PARTS = JSON.stringify([{ material: 'PLA', grams: 0, print_hours: 0 }])
 
+// Số liệu ban đầu. Bấm Xóa số liệu sẽ đưa các ô về đúng giá trị này.
+const DEFAULTS = {
+  partsJson: DEFAULT_PARTS,
+  laborMinutes: 0,
+  packaging: 0,
+  wastePct: 0,
+  markupPct: 50,
+}
+
+type Saved = typeof DEFAULTS
+
+// Khóa localStorage giữ số liệu đang nhập trên trình duyệt này, để chuyển trang rồi quay lại vẫn còn.
+const STORAGE_KEY = 'zang-in-3d.calculator'
+
+// Đọc số liệu đã nhập. Lỗi hoặc chưa có thì dùng số liệu ban đầu.
+function loadSaved(): Saved {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Saved>) }
+  } catch {
+    // Trình duyệt chặn lưu trữ hoặc dữ liệu hỏng thì bỏ qua.
+  }
+  return DEFAULTS
+}
+
+function saveState(state: Saved) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+  } catch {
+    // Trình duyệt chặn lưu trữ thì bỏ qua, máy tính vẫn chạy bình thường.
+  }
+}
+
 const inputClass =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-ink focus:border-brand-sky focus:outline-none focus:ring-4 focus:ring-brand-sky/20'
 
 // Máy tính giá nhanh: nhập nhựa, thời gian in và chi phí, xem giá vốn và giá bán ngay. Không lưu thành sản phẩm.
 export default function CalculatorPage() {
   const spools = useCollection(spoolRepo)
+  const confirm = useConfirm()
 
-  const [partsJson, setPartsJson] = useState(DEFAULT_PARTS)
-  const [laborMinutes, setLaborMinutes] = useState(0)
-  const [packaging, setPackaging] = useState(0)
-  const [wastePct, setWastePct] = useState(0)
-  const [markupPct, setMarkupPct] = useState(50)
+  const [initial] = useState(loadSaved)
+  const [partsJson, setPartsJson] = useState(initial.partsJson)
+  const [laborMinutes, setLaborMinutes] = useState(initial.laborMinutes)
+  const [packaging, setPackaging] = useState(initial.packaging)
+  const [wastePct, setWastePct] = useState(initial.wastePct)
+  const [markupPct, setMarkupPct] = useState(initial.markupPct)
+
+  useEffect(() => {
+    saveState({ partsJson, laborMinutes, packaging, wastePct, markupPct })
+  }, [partsJson, laborMinutes, packaging, wastePct, markupPct])
+
+  const clearAll = async () => {
+    const ok = await confirm({
+      title: 'Xóa số liệu đang nhập?',
+      message: 'Các ô sẽ về giá trị ban đầu.',
+      confirmLabel: 'Xóa',
+      tone: 'danger',
+    })
+    if (!ok) return
+    setPartsJson(DEFAULTS.partsJson)
+    setLaborMinutes(DEFAULTS.laborMinutes)
+    setPackaging(DEFAULTS.packaging)
+    setWastePct(DEFAULTS.wastePct)
+    setMarkupPct(DEFAULTS.markupPct)
+  }
 
   const parts = parseParts(partsJson)
   const pricePerGram = useMemo(() => pricePerGramByMaterial(spools.rows), [spools.rows])
@@ -41,15 +96,26 @@ export default function CalculatorPage() {
       <div>
         <h1 className="text-lg font-semibold">Máy tính giá</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Nhập nhựa và thời gian in để xem giá vốn và giá bán. Giá nhựa lấy theo kho filament. Kết quả không được lưu.
+          Nhập nhựa và thời gian in để xem giá vốn và giá bán. Giá nhựa lấy theo kho filament. Số liệu được giữ trên
+          trình duyệt này cho đến khi bấm Xóa số liệu. Kết quả không được lưu thành sản phẩm.
         </p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr] lg:items-start">
         {/* Nhập liệu */}
         <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
-          <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
             <h2 className="font-semibold text-slate-700">Nhựa và thời gian in</h2>
+            <button
+              type="button"
+              onClick={clearAll}
+              className="rounded-full px-3 py-1.5 text-sm font-medium text-red-600 ring-1 ring-red-200 transition hover:bg-red-50"
+            >
+              Xóa số liệu
+            </button>
+          </div>
+
+          <div className="space-y-2">
             <PartsField id="calc-parts" value={partsJson} options={materials} onChange={setPartsJson} />
           </div>
 
@@ -63,6 +129,8 @@ export default function CalculatorPage() {
 
         {/* Kết quả */}
         <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 md:p-6 lg:sticky lg:top-6">
+          <FormulaNote />
+
           {spools.loading && <p className="text-sm text-slate-500">Đang tải kho filament...</p>}
           {spools.error && <p className="text-sm text-red-600">Lỗi tải kho: {spools.error}</p>}
 
@@ -101,6 +169,37 @@ export default function CalculatorPage() {
         </div>
       </div>
     </section>
+  )
+}
+
+// Ghi chú tham chiếu và công thức, nằm phía trên bảng tính giá. Công thức được làm nổi bật.
+function FormulaNote() {
+  return (
+    <div className="space-y-3 rounded-xl border border-brand-sky/40 bg-brand-sky/10 p-4 text-sm text-slate-700">
+      <p className="font-semibold text-ink">Tham chiếu</p>
+      <ul className="list-disc space-y-1 pl-5 text-xs text-slate-600">
+        <li>Tiền nhựa: giá nhập ÷ gram của từng cuộn, lấy trung bình theo loại nhựa trong kho.</li>
+        <li>
+          Điện: {COST_SETTINGS.printerKw * 1000} W × giờ in × {COST_SETTINGS.electricityVndPerKwh.toLocaleString('vi-VN')}
+          đ/kWh (giả định).
+        </li>
+        <li>
+          Công: {COST_SETTINGS.laborVndPerHour.toLocaleString('vi-VN')}đ/giờ (giả định), tính theo số phút nhân công.
+        </li>
+      </ul>
+
+      <p className="font-semibold text-ink">Công thức</p>
+      <div className="space-y-2">
+        <p className="rounded-lg bg-white px-3 py-2 ring-1 ring-brand-blue/30">
+          <span className="font-semibold text-brand-blue">Giá vốn</span> = (Tiền nhựa + Điện + Công + Bao bì) × (1 + Hao
+          hụt %)
+        </p>
+        <p className="rounded-lg bg-white px-3 py-2 ring-1 ring-brand-blue/30">
+          <span className="font-semibold text-brand-blue">Giá bán</span> = Giá vốn × (1 + Lợi nhuận %), làm tròn lên
+          1.000đ
+        </p>
+      </div>
+    </div>
   )
 }
 
