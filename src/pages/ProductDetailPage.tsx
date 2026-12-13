@@ -4,7 +4,9 @@ import { Link, useParams } from 'react-router-dom'
 import Gallery from '../components/Gallery'
 import Lightbox from '../components/Lightbox'
 import SegmentedControl from '../components/SegmentedControl'
+import { readAdminSession } from '../lib/adminSession'
 import { productRepo } from '../lib/productRepo'
+import { MaterialTags } from '../components/MaterialTag'
 import { materialsLabel, totalGrams } from '../lib/pricing'
 import type { Product } from '../types/product'
 
@@ -49,12 +51,17 @@ export default function ProductDetailPage() {
     return <section className="py-16 text-center text-slate-500">Đang tải...</section>
   }
 
+  // Khách quay về trưng bày, quản trị quay về danh sách sản phẩm
+  const admin = readAdminSession()
+  const backTo = admin ? '/san-pham' : '/view'
+  const backLabel = admin ? 'Quay lại danh sách sản phẩm' : 'Quay lại trưng bày'
+
   if (!product) {
     return (
       <section className="py-16 text-center">
         <h1 className="font-display text-2xl text-ink">Không tìm thấy sản phẩm</h1>
-        <Link to="/san-pham" className="mt-4 inline-block text-brand-blue hover:underline">
-          Quay lại danh sách sản phẩm
+        <Link to={backTo} className="mt-4 inline-block text-brand-blue hover:underline">
+          {backLabel}
         </Link>
       </section>
     )
@@ -65,8 +72,8 @@ export default function ProductDetailPage() {
 
   return (
     <div className="space-y-20">
-      <Link to="/san-pham" className="text-sm text-brand-blue hover:underline">
-        Quay lại danh sách sản phẩm
+      <Link to={backTo} className="text-sm text-brand-blue hover:underline">
+        {backLabel}
       </Link>
 
       <article className="grid gap-10 md:grid-cols-[1.1fr_1fr] md:items-start md:gap-16">
@@ -96,7 +103,7 @@ export default function ProductDetailPage() {
           <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
             <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 ring-1 ring-slate-200">
               <span className="h-2.5 w-2.5 rounded-full bg-brand-pink" aria-hidden="true" />
-              {materialsLabel(product)}
+              <MaterialTags parts={product.parts} placement="below" />
             </span>
             <span className="rounded-full bg-white px-3 py-1 ring-1 ring-slate-200">{totalGrams(product)} g</span>
           </div>

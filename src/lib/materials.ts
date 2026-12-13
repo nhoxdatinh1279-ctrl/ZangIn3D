@@ -1,5 +1,5 @@
 // Loại nhựa thông dụng, hiện sẵn trong các ô chọn nhựa.
-export const DEFAULT_MATERIALS = ['PLA', 'PETG', 'ABS', 'TPU', 'ASA']
+export const DEFAULT_MATERIALS = ['PLA', 'PLA SILK', 'PETG', 'ABS', 'TPU', 'ASA']
 
 // Chuẩn hóa tên nhựa để tránh trùng: "pla " và "PLA" là một loại.
 export const normalizeMaterial = (name: string): string => name.trim().toUpperCase()
