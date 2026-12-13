@@ -85,7 +85,8 @@ export default function App() {
           <Route path="/san-pham" element={adminOnly(<ProductsPage />)} />
           <Route path="/danh-muc" element={adminOnly(<CategoriesPage />)} />
           <Route path="/may-tinh" element={adminOnly(<CalculatorPage />)} />
-          <Route path="/san-pham/:id" element={adminOnly(<ProductDetailPage />)} />
+          {/* Trang chi tiết dùng được cho khách: chỉ hiện giá bán, mô tả và thông số, không có chi phí */}
+          <Route path="/san-pham/:id" element={<ProductDetailPage />} />
           <Route path="/thu-chi" element={adminOnly(<TransactionsPage />)} />
           <Route path="/khach-hang" element={adminOnly(<CustomersPage />)} />
           <Route path="/catalog" element={adminOnly(<PlaceholderPage title="Catalog sản phẩm" />)} />
